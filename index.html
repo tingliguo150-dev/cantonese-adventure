@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>飲茶街日記 · Yum Cha Chronicles — Cantonese Street RPG</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top HUD -->
+    <header class="top-hud">
+      <div class="brand">
+        <div class="brand-badge">茶</div>
+        <div>
+          <h1>飲茶街日記 <span class="brand-sub">Yum Cha Chronicles</span></h1>
+          <p class="brand-tagline">Cozy Hong Kong Street RPG · Speak &amp; Catch Missing Basics</p>
+        </div>
+      </div>
+
+      <div class="hud-stats">
+        <div class="daily-ring-card" title="Daily 20-minute practice goal">
+          <div class="ring-wrap">
+            <svg viewBox="0 0 36 36" class="circular-chart">
+              <path class="circle-bg" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
+              <path id="daily-ring-path" class="circle" stroke-dasharray="0, 100" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
+            </svg>
+            <span id="daily-minutes-label" class="ring-text">0m</span>
+          </div>
+          <div class="daily-meta">
+            <span class="meta-label">Daily Goal</span>
+            <span id="daily-goal-sub" class="meta-value">0 / 20 min</span>
+          </div>
+        </div>
+
+        <div class="stat-pill">
+          <span class="stat-icon">🔥</span>
+          <div>
+            <span class="meta-label">Streak</span>
+            <span id="streak-count" class="meta-value">1 day</span>
+          </div>
+        </div>
+
+        <div class="stat-pill">
+          <span class="stat-icon">🥟</span>
+          <div>
+            <span class="meta-label">XP</span>
+            <span id="xp-count" class="meta-value">0</span>
+          </div>
+        </div>
+
+        <button id="btn-toggle-english" class="pill-btn active" title="Show or hide English translations">
+          EN: ON
+        </button>
+        <button id="btn-toggle-tones" class="pill-btn active" title="Show tone colors on Jyutping">
+          Tones: ON
+        </button>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="main-nav">
+      <button class="nav-tab active" data-view="map">🏮 Hong Kong Street</button>
+      <button class="nav-tab" data-view="dialogue">💬 Conversation</button>
+      <button class="nav-tab" data-view="tones">🎵 Tone Dojo (六聲)</button>
+      <button class="nav-tab" data-view="particles">✨ Particle Lab (語氣詞)</button>
+      <button class="nav-tab" data-view="notebook">
+        📓 Missing Basics <span id="notebook-badge" class="badge">0</span>
+      </button>
+    </nav>
+
+    <!-- Main Content Area -->
+    <main class="main-content">
+      <!-- VIEW 1: HONG KONG RPG MAP -->
+      <section id="view-map" class="view active">
+        <div class="map-hero">
+          <div>
+            <h2>Explore 香港 (Hoeng1 Gong2) · RPG Map</h2>
+            <p>
+              Travel across real Hong Kong districts—from <strong>深水埗</strong> tea houses to <strong>旺角</strong> streets, <strong>銅鑼灣</strong> shops, and <strong>中環</strong> Star Ferry. Tap any word to catch Missing Basics, and tap <strong>🎤 Mimic</strong> on locals' lines to shadow their pronunciation!
+            </p>
+            <div id="adaptive-banner" class="adaptive-banner">
+              <div>
+                <strong>🎯 Adaptive Daily Warm-Up</strong>
+                <p id="adaptive-summary" class="adaptive-sub">Play a scene or mini-game—this will automatically track missed tones &amp; words for tomorrow and next week!</p>
+              </div>
+              <button id="btn-start-adaptive" class="action-btn primary">🎯 Practice My Weak Spots</button>
+            </div>
+          </div>
+          <div class="daily-quests-box">
+            <h3>Today's 20-Min Plan</h3>
+            <ul id="daily-quests-list" class="quest-list"></ul>
+          </div>
+        </div>
+
+        <!-- Large Vivid Interactive Hong Kong Travel & RPG Map -->
+        <div class="hk-map-card">
+          <div class="hk-map-header">
+            <div>
+              <h3>🗺️ Interactive Hong Kong Map (香港旅遊互動地圖)</h3>
+              <span class="hk-map-sub">Click any of the 9 districts to hear its Cantonese name, explore travel tips, star your HK wishlist, or jump into local chats!</span>
+            </div>
+            <div class="hk-map-header-actions">
+              <span id="tier-progress-pill" class="tier-pill">Tier 1 · 0/3 scenes to unlock HK Island</span>
+              <button id="btn-show-all-districts" class="ghost-btn">Show All 9 Spots</button>
+            </div>
+          </div>
+
+          <div class="hk-map-canvas" id="hk-map-canvas">
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" class="hk-map-svg">
+              <defs>
+                <linearGradient id="seaGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#b7dfee" />
+                  <stop offset="50%" stop-color="#c9e9f5" />
+                  <stop offset="100%" stop-color="#a5d5e8" />
+                </linearGradient>
+                <linearGradient id="landGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#e5f0d5" />
+                  <stop offset="100%" stop-color="#f3e9d2" />
+                </linearGradient>
+                <linearGradient id="islandGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#ddebc9" />
+                  <stop offset="100%" stop-color="#efe3c8" />
+                </linearGradient>
+              </defs>
+
+              <!-- South China Sea & Victoria Harbour -->
+              <rect x="0" y="0" width="100" height="100" fill="url(#seaGrad)" />
+
+              <!-- Subtle water wave lines -->
+              <path d="M 4 46 Q 12 44 20 46 T 36 46" fill="none" stroke="#ffffff" stroke-opacity="0.45" stroke-width="0.45" />
+              <path d="M 55 56 Q 63 54 71 56 T 88 56" fill="none" stroke="#ffffff" stroke-opacity="0.45" stroke-width="0.45" />
+              <path d="M 16 84 Q 24 82 32 84 T 48 84" fill="none" stroke="#ffffff" stroke-opacity="0.4" stroke-width="0.45" />
+
+              <!-- New Territories & Kowloon Peninsula -->
+              <path d="M 16 0 L 100 0 L 100 44 Q 88 46 82 40 Q 74 36 66 44 Q 58 53 49 54 Q 42 53 38 42 Q 32 34 26 30 Q 20 24 16 0 Z"
+                    fill="url(#landGrad)" stroke="#c7b89c" stroke-width="0.6" />
+              <!-- Green hills in New Territories & Sai Kung -->
+              <ellipse cx="48" cy="14" rx="14" ry="5" fill="#cce2b5" opacity="0.7" />
+              <ellipse cx="82" cy="24" rx="11" ry="7" fill="#c3dca8" opacity="0.75" />
+
+              <!-- Lantau Island (West) -->
+              <path d="M 3 56 Q 9 47 21 48 Q 29 51 28 60 Q 24 68 13 69 Q 4 66 3 56 Z"
+                    fill="url(#islandGrad)" stroke="#c7b89c" stroke-width="0.6" />
+              <ellipse cx="15" cy="58" rx="6" ry="4" fill="#c3dca8" opacity="0.75" />
+
+              <!-- Hong Kong Island (South of Victoria Harbour) -->
+              <path d="M 30 68 Q 37 59 50 60 Q 65 59 73 68 Q 74 79 67 88 Q 58 92 49 87 Q 42 90 35 84 Q 28 77 30 68 Z"
+                    fill="url(#islandGrad)" stroke="#c7b89c" stroke-width="0.6" />
+              <!-- Victoria Peak green ridge -->
+              <ellipse cx="40" cy="74" rx="7" ry="4.5" fill="#bfd8a4" opacity="0.85" />
+
+              <!-- Sai Kung outer islands -->
+              <ellipse cx="90" cy="48" rx="3.2" ry="2.2" fill="#e5ebd0" stroke="#c7b89c" stroke-width="0.4" />
+              <ellipse cx="85" cy="55" rx="2.4" ry="1.8" fill="#e5ebd0" stroke="#c7b89c" stroke-width="0.4" />
+
+              <!-- MTR Lines & Star Ferry Route -->
+              <!-- Red Tsuen Wan Line: SSP -> MK -> TST -> Central -->
+              <polyline points="42,24 48,38 49,50 44,65" fill="none" stroke="#d94343" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round" />
+              <!-- Blue Island Line: Central -> CWB -->
+              <polyline points="44,65 60,66" fill="none" stroke="#1d6fd8" stroke-width="1.15" stroke-linecap="round" />
+              <!-- Orange Tung Chung Line: Lantau -> Kowloon -> Central -->
+              <polyline points="15,58 38,44 44,65" fill="none" stroke="#e68a1e" stroke-width="1" stroke-dasharray="2.4,1.2" />
+              <!-- Green/Teal Scenic Bus & Ferry to Peak, Stanley, Sai Kung -->
+              <polyline points="44,65 37,74" fill="none" stroke="#1f7a5c" stroke-width="0.9" stroke-dasharray="1.4,1.1" />
+              <polyline points="60,66 59,86" fill="none" stroke="#1f7a5c" stroke-width="0.9" stroke-dasharray="1.4,1.1" />
+              <polyline points="48,38 80,30" fill="none" stroke="#1f7a5c" stroke-width="0.9" stroke-dasharray="1.4,1.1" />
+              <!-- Star Ferry dashed crossing -->
+              <line x1="49" y1="51" x2="45" y2="63" stroke="#0c5978" stroke-width="0.85" stroke-dasharray="1,1" />
+
+              <!-- Geographic Labels -->
+              <text x="64" y="13" font-size="2.7" fill="#5f754a" font-weight="700">新界 New Territories</text>
+              <text x="58" y="34" font-size="2.7" fill="#7c6c56" font-weight="700">九龍 Kowloon</text>
+              <text x="59" y="57.5" font-size="2.6" fill="#216480" font-weight="700">維多利亞港 · Victoria Harbour ⛴️</text>
+              <text x="48" y="77" font-size="2.6" fill="#5f754a" font-weight="700">香港島 HK Island</text>
+              <text x="15" y="74.5" text-anchor="middle" font-size="2.5" fill="#5f754a" font-weight="700">大嶼山 Lantau</text>
+            </svg>
+            <div id="hk-district-pins" class="hk-district-pins"></div>
+          </div>
+
+          <div class="hk-map-legend">
+            <span><i class="leg-dot" style="background:#d94343"></i> Tsuen Wan MTR</span>
+            <span><i class="leg-dot" style="background:#1d6fd8"></i> Island MTR</span>
+            <span><i class="leg-dot" style="background:#e68a1e"></i> Tung Chung Line</span>
+            <span><i class="leg-dot" style="background:#1f7a5c"></i> Tram / Scenic Bus</span>
+            <span>⭐ Click any district to plan your HK trip!</span>
+          </div>
+
+          <div id="district-culture-bar" class="district-culture-bar"></div>
+        </div>
+
+        <div id="locations-grid" class="locations-grid"></div>
+
+        <div class="tone-legend-bar">
+          <span class="legend-title">6 Cantonese Tones:</span>
+          <span class="tone-chip t1">1 High Flat ˥</span>
+          <span class="tone-chip t2">2 High Rising ˧˥</span>
+          <span class="tone-chip t3">3 Mid Flat ˧</span>
+          <span class="tone-chip t4">4 Low Falling ˨˩</span>
+          <span class="tone-chip t5">5 Low Rising ˩˧</span>
+          <span class="tone-chip t6">6 Low Flat ˨</span>
+        </div>
+      </section>
+
+      <!-- VIEW 2: CONVERSATION RPG -->
+      <section id="view-dialogue" class="view">
+        <div class="dialogue-layout">
+          <!-- Scene Header -->
+          <div class="scene-banner" id="scene-banner">
+            <div class="npc-header">
+              <div id="npc-avatar" class="npc-avatar">🫖</div>
+              <div>
+                <div class="npc-title-row">
+                  <h2 id="npc-name">梅姐 (Auntie Mei)</h2>
+                  <span id="npc-hearts" class="hearts">❤️❤️🤍</span>
+                </div>
+                <p id="scene-subtitle" class="scene-sub">祥記茶樓 · Cheung Kee Tea House</p>
+              </div>
+            </div>
+            <div class="scene-actions">
+              <button id="btn-back-map" class="ghost-btn">← Street Map</button>
+              <button id="btn-restart-scene" class="ghost-btn">↻ Replay Scene</button>
+            </div>
+          </div>
+
+          <!-- Chat History -->
+          <div id="chat-log" class="chat-log"></div>
+
+          <!-- Tip Banner -->
+          <div class="catch-hint">
+            💡 <strong>Tip:</strong> Tap any underlined word to <strong>Catch as a Missing Basic</strong>, or click <strong>🎤 Mimic</strong> on a local's bubble to shadow how they ask &amp; speak!
+          </div>
+
+          <!-- Player Reply & Speaking Panel -->
+          <div id="reply-panel" class="reply-panel">
+            <div class="reply-panel-header">
+              <h3>Your Turn — Choose &amp; Speak Out Loud 🎤</h3>
+              <span id="speech-status" class="speech-status">Select a reply below, listen, then speak!</span>
+            </div>
+            <div id="reply-options" class="reply-options"></div>
+
+            <div id="speak-stage" class="speak-stage hidden">
+              <div class="selected-phrase-box">
+                <div id="selected-phrase-zh" class="phrase-zh"></div>
+                <div id="selected-phrase-jp" class="phrase-jp"></div>
+                <div id="selected-phrase-en" class="phrase-en"></div>
+              </div>
+              <div class="speak-controls">
+                <button id="btn-listen-normal" class="action-btn secondary">🔊 Listen (1.0x)</button>
+                <button id="btn-listen-slow" class="action-btn secondary">🐢 Slow (0.7x)</button>
+                <button id="btn-mic-speak" class="action-btn primary mic-btn">🎤 Speak Cantonese</button>
+                <button id="btn-skip-mic" class="ghost-btn" title="Use if you are in a quiet place or mic is unavailable">I said it aloud →</button>
+              </div>
+              <div id="mic-feedback" class="mic-feedback hidden"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: TONE DOJO MINI-GAME -->
+      <section id="view-tones" class="view">
+        <div class="minigame-card">
+          <div class="mg-header">
+            <div>
+              <h2>🎵 六聲道場 · Tone Dojo</h2>
+              <p>Train your ear &amp; voice on real Cantonese tone contrasts (1–6).</p>
+            </div>
+            <div class="mg-score-group">
+              <span class="mg-pill">Combo: <strong id="tone-combo">0</strong>🔥</span>
+              <span class="mg-pill">Score: <strong id="tone-score">0</strong></span>
+            </div>
+          </div>
+
+          <div class="mg-mode-bar">
+            <button class="mode-btn active" data-tone-mode="listen">👂 Hear &amp; Pick Tone</button>
+            <button class="mode-btn" data-tone-mode="speak">🎤 Say the Tone Aloud</button>
+            <button class="mode-btn" data-tone-mode="adaptive">🎯 Adaptive Weak Spots</button>
+            <button class="mode-btn" data-tone-mode="missing">📓 Drill My Missing Basics</button>
+          </div>
+
+          <div id="tone-stage" class="tone-stage">
+            <div class="tone-prompt-card">
+              <div id="tone-family-label" class="tone-family-label">Minimal Pair Family</div>
+              <div id="tone-target-display" class="tone-target-display">?</div>
+              <div id="tone-meaning-hint" class="tone-meaning-hint">Listen closely to the pitch!</div>
+              <div class="tone-audio-row">
+                <button id="btn-tone-play" class="action-btn primary">🔊 Play Sound</button>
+                <button id="btn-tone-slow" class="action-btn secondary">🐢 Play Slow</button>
+                <button id="btn-tone-mic" class="action-btn primary hidden">🎤 Speak Now</button>
+              </div>
+            </div>
+
+            <!-- Visual 6-tone pitch guide -->
+            <div class="pitch-chart-mini">
+              <div class="pitch-row"><span>High (5)</span><div class="pitch-line"></div></div>
+              <div class="pitch-row"><span>Mid (3)</span><div class="pitch-line"></div></div>
+              <div class="pitch-row"><span>Low (1)</span><div class="pitch-line"></div></div>
+              <div id="pitch-contour-indicator" class="pitch-contour-indicator"></div>
+            </div>
+
+            <div id="tone-choices" class="tone-choices"></div>
+            <div id="tone-feedback" class="mg-feedback hidden"></div>
+            <button id="btn-tone-next" class="action-btn primary hidden">Next Round →</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: PARTICLE VIBE LAB MINI-GAME -->
+      <section id="view-particles" class="view">
+        <div class="minigame-card">
+          <div class="mg-header">
+            <div>
+              <h2>✨ 語氣助詞實驗室 · Particle Vibe Lab</h2>
+              <p>Sentence-final particles (啦, 喎, 嘅, 咩, 嘛, 囉) give Cantonese its warmth and attitude.</p>
+            </div>
+            <div class="mg-score-group">
+              <span class="mg-pill">Streak: <strong id="particle-combo">0</strong>✨</span>
+              <span class="mg-pill">Score: <strong id="particle-score">0</strong></span>
+            </div>
+          </div>
+
+          <div id="particle-stage" class="particle-stage">
+            <div class="particle-scenario-box">
+              <span id="particle-vibe-tag" class="vibe-tag">Vibe</span>
+              <p id="particle-situation" class="particle-situation"></p>
+              <div class="particle-sentence-box">
+                <div id="particle-sentence-zh" class="phrase-zh"></div>
+                <div id="particle-sentence-jp" class="phrase-jp"></div>
+                <div id="particle-sentence-en" class="phrase-en"></div>
+              </div>
+              <button id="btn-particle-listen" class="action-btn secondary">🔊 Hear Base Sentence</button>
+            </div>
+
+            <div id="particle-choices" class="particle-choices"></div>
+            <div id="particle-feedback" class="mg-feedback hidden"></div>
+            <div class="particle-next-row">
+              <button id="btn-particle-speak-result" class="action-btn secondary hidden">🎤 Say Complete Sentence</button>
+              <button id="btn-particle-next" class="action-btn primary hidden">Next Scenario →</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 5: MISSING BASICS NOTEBOOK -->
+      <section id="view-notebook" class="view">
+        <div class="notebook-header">
+          <div>
+            <h2>📓 My Missing Basics (漏咗嘅基礎)</h2>
+            <p>Every word, tone, or particle you catch during conversations lands here so you can turn blind spots into strengths.</p>
+          </div>
+          <div class="notebook-actions">
+            <button id="btn-drill-missing" class="action-btn primary">🎵 Drill Missing Basics</button>
+            <button id="btn-add-custom-basic" class="action-btn secondary">+ Add My Own Basic</button>
+          </div>
+        </div>
+
+        <div id="notebook-list" class="notebook-grid"></div>
+      </section>
+    </main>
+
+    <!-- Word / Basic Inspector Modal -->
+    <div id="word-modal" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-backdrop"></div>
+      <div class="modal-card">
+        <button id="modal-close" class="modal-close" aria-label="Close">✕</button>
+        <div id="modal-type-badge" class="vibe-tag">Basic Word</div>
+        <div id="modal-zh" class="modal-zh">唔該</div>
+        <div id="modal-jp" class="modal-jp">m4 goi1</div>
+        <div id="modal-en" class="modal-en">Excuse me / Thank you (for a service)</div>
+        <div id="modal-note" class="modal-note"></div>
+
+        <div class="modal-audio-row">
+          <button id="modal-play-normal" class="action-btn secondary">🔊 Listen</button>
+          <button id="modal-play-slow" class="action-btn secondary">🐢 Slow</button>
+          <button id="modal-speak-test" class="action-btn secondary">🎤 Try Saying It</button>
+        </div>
+        <div id="modal-mic-feedback" class="mic-feedback hidden"></div>
+
+        <div class="modal-footer">
+          <button id="modal-catch-btn" class="action-btn primary">📌 Catch as Missing Basic (+10 XP)</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Custom Basic Modal -->
+    <div id="custom-modal" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-backdrop"></div>
+      <div class="modal-card">
+        <button id="custom-modal-close" class="modal-close" aria-label="Close">✕</button>
+        <h3>+ Add a Missing Basic You Noticed</h3>
+        <p class="modal-sub">Heard something in real life or your daily plan? Save it here to practice its pronunciation!</p>
+        <form id="custom-basic-form" class="custom-form">
+          <label>
+            Traditional Chinese (e.g. 唔該)
+            <input type="text" id="custom-zh" required placeholder="唔該" />
+          </label>
+          <label>
+            Jyutping with tone numbers (e.g. m4 goi1)
+            <input type="text" id="custom-jp" required placeholder="m4 goi1" />
+          </label>
+          <label>
+            English meaning
+            <input type="text" id="custom-en" required placeholder="Excuse me / thanks for service" />
+          </label>
+          <label>
+            Note / when to use it (optional)
+            <input type="text" id="custom-note" placeholder="Use when ordering food or asking a favor" />
+          </label>
+          <button type="submit" class="action-btn primary">Save to Missing Basics</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast hidden"></div>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="audio.js"></script>
+  <script src="minigames.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

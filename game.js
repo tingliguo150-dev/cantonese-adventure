@@ -1,0 +1,998 @@
+// Main Game Engine — Yum Cha Chronicles (飲茶街日記)
+// Features: Interactive HK RPG Map, NPC Mimic/Shadowing, Adaptive Spaced-Repetition Engine
+
+(function () {
+  const STORAGE_KEY = "yumChaChronicles_v2";
+  const DAILY_GOAL_SECONDS = 20 * 60;
+  const REVIEW_INTERVALS_DAYS = [1, 3, 7, 14, 30];
+
+  function todayKey() {
+    const d = new Date();
+    return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  }
+
+  function loadState() {
+    const fallback = {
+      xp: 0,
+      streak: 1,
+      lastDate: todayKey(),
+      dailySeconds: 0,
+      hearts: { teahouse: 1, market: 1, cafe: 1, street: 1, tst_promenade: 1, harbour: 1, shop: 1, peak_tram: 1, lantau_buddha: 1, stanley_market: 1, saikung_pier: 1 },
+      completedLocations: [],
+      wishlistDistricts: [],
+      missingBasics: [],
+      adaptiveMemory: {}, // keyed by zh: { zh, jp, en, misses, streak, nextReviewAt }
+      quests: {
+        date: todayKey(),
+        chatsDone: 0,
+        basicsCaught: 0,
+        miniWins: 0
+      },
+      showEnglish: true,
+      showTones: true
+    };
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("yumChaChronicles_v1");
+      if (!raw) return fallback;
+      const parsed = JSON.parse(raw);
+      const state = {
+        ...fallback,
+        ...parsed,
+        hearts: { ...fallback.hearts, ...(parsed.hearts || {}) },
+        completedLocations: parsed.completedLocations || [],
+        wishlistDistricts: parsed.wishlistDistricts || [],
+        adaptiveMemory: parsed.adaptiveMemory || {}
+      };
+      if (state.lastDate !== todayKey()) {
+        state.streak = state.dailySeconds >= 60 ? state.streak + 1 : state.streak;
+        state.lastDate = todayKey();
+        state.dailySeconds = 0;
+        state.quests = { date: todayKey(), chatsDone: 0, basicsCaught: 0, miniWins: 0 };
+      }
+      return state;
+    } catch {
+      return fallback;
+    }
+  }
+
+  let state = loadState();
+  let selectedDistrictId = null; // null = show all
+  let activeLocation = null;
+  let currentNodeId = null;
+  let selectedReply = null;
+  let modalWordKey = null;
+
+  function saveState() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }
+
+  function formatJyutping(jpStr) {
+    if (!jpStr) return "";
+    return jpStr.replace(/([a-zA-Z]+)([1-6])/g, (_, syl, tone) => {
+      return `<span class="tone-text-${tone}">${syl}${tone}</span>`;
+    });
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function escapeRegExp(str) {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
+  // Greedy longest-match tokenizer: EVERY word in basicsDict is clickable,
+  // AND any remaining Chinese character is also clickable to hear & catch!
+  const SORTED_DICT_KEYS = Object.keys(CANTONESE_DATA.basicsDict).sort((a, b) => b.length - a.length);
+
+  function renderCatchableChinese(zhText) {
+    let out = "";
+    let i = 0;
+    while (i < zhText.length) {
+      let matched = null;
+      for (let k = 0; k < SORTED_DICT_KEYS.length; k++) {
+        const key = SORTED_DICT_KEYS[k];
+        if (zhText.startsWith(key, i)) {
+          matched = key;
+          break;
+        }
+      }
+      if (matched) {
+        const isCaught = state.missingBasics.some(b => b.zh === matched);
+        const cls = isCaught ? "catchable-word caught" : "catchable-word";
+        const safe = escapeHtml(matched);
+        out += `<span class="${cls}" data-word="${safe}" title="Tap for pronunciation, meaning & Catch">${safe}</span>`;
+        i += matched.length;
+      } else {
+        const ch = zhText[i];
+        if (/[\u4e00-\u9fff]/.test(ch)) {
+          const safe = escapeHtml(ch);
+          out += `<span class="catchable-char" data-word="${safe}" title="Tap to hear pronunciation">${safe}</span>`;
+        } else {
+          out += escapeHtml(ch);
+        }
+        i += 1;
+      }
+    }
+    return out;
+  }
+
+  function showToast(msg) {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.classList.remove("hidden");
+    clearTimeout(showToast._timer);
+    showToast._timer = setTimeout(() => el.classList.add("hidden"), 2800);
+  }
+
+  // --- ADAPTIVE SPACED-REPETITION ENGINE ---
+  function recordAdaptiveResult(item, wasCorrect) {
+    if (!item || !item.zh) return;
+    const now = Date.now();
+    const existing = state.adaptiveMemory[item.zh] || {
+      zh: item.zh,
+      jp: item.jp || "",
+      en: item.en || "",
+      misses: 0,
+      streak: 0,
+      nextReviewAt: now
+    };
+
+    if (wasCorrect) {
+      existing.streak = (existing.streak || 0) + 1;
+      const days = REVIEW_INTERVALS_DAYS[Math.min(existing.streak - 1, REVIEW_INTERVALS_DAYS.length - 1)];
+      existing.nextReviewAt = now + days * 24 * 60 * 60 * 1000;
+    } else {
+      existing.misses = (existing.misses || 0) + 1;
+      existing.streak = 0;
+      // Due immediately & again tomorrow!
+      existing.nextReviewAt = now;
+    }
+
+    state.adaptiveMemory[item.zh] = existing;
+    saveState();
+    updateAdaptiveBanner();
+  }
+
+  function getAdaptiveQueue() {
+    const now = Date.now();
+    const queue = [];
+
+    // 1. Due spaced-repetition items & past misses
+    Object.values(state.adaptiveMemory).forEach(rec => {
+      if (rec.nextReviewAt <= now || rec.misses > rec.streak) {
+        const reason = rec.misses > 0
+          ? `Missed ${rec.misses}× before`
+          : "Due for spaced review";
+        queue.push({ ...rec, reason, priority: (rec.misses * 3) + (rec.nextReviewAt <= now ? 5 : 0) });
+      }
+    });
+
+    // 2. Unmastered Missing Basics caught in chats
+    state.missingBasics.forEach(b => {
+      if (!b.mastered && !queue.some(q => q.zh === b.zh)) {
+        queue.push({
+          zh: b.zh,
+          jp: b.jp,
+          en: b.en,
+          reason: "Caught as Missing Basic",
+          priority: 4
+        });
+      }
+    });
+
+    return queue.sort((a, b) => b.priority - a.priority);
+  }
+
+  function updateAdaptiveBanner() {
+    const queue = getAdaptiveQueue();
+    const summaryEl = document.getElementById("adaptive-summary");
+    if (!summaryEl) return;
+
+    if (queue.length === 0) {
+      summaryEl.textContent =
+        "Catch words in chats or play Tone/Particle mini-games — your personal spaced-repetition review (1d → 3d → 7d → 14d) builds automatically!";
+    } else {
+      const preview = queue.slice(0, 3).map(q => q.zh).join(" · ");
+      summaryEl.textContent =
+        `${queue.length} item${queue.length === 1 ? "" : "s"} ready for you today (${preview}). Auto-prioritizes your past misses & due reviews!`;
+    }
+  }
+
+  // --- HUD & DAILY TIMER ---
+  function updateHUD() {
+    document.getElementById("xp-count").textContent = state.xp;
+    document.getElementById("streak-count").textContent = `${state.streak} day${state.streak === 1 ? "" : "s"}`;
+    document.getElementById("notebook-badge").textContent = state.missingBasics.length;
+
+    const mins = Math.floor(state.dailySeconds / 60);
+    const pct = Math.min(100, Math.round((state.dailySeconds / DAILY_GOAL_SECONDS) * 100));
+    document.getElementById("daily-ring-path").setAttribute("stroke-dasharray", `${pct}, 100`);
+    document.getElementById("daily-minutes-label").textContent = `${mins}m`;
+    document.getElementById("daily-goal-sub").textContent = `${mins} / 20 min`;
+
+    document.body.classList.toggle("hide-english", !state.showEnglish);
+    document.body.classList.toggle("hide-tones", !state.showTones);
+
+    const enBtn = document.getElementById("btn-toggle-english");
+    enBtn.classList.toggle("active", state.showEnglish);
+    enBtn.textContent = state.showEnglish ? "EN: ON" : "EN: OFF";
+
+    const toneBtn = document.getElementById("btn-toggle-tones");
+    toneBtn.classList.toggle("active", state.showTones);
+    toneBtn.textContent = state.showTones ? "Tones: ON" : "Tones: OFF";
+
+    renderDailyQuests();
+    updateAdaptiveBanner();
+  }
+
+  function renderDailyQuests() {
+    const list = document.getElementById("daily-quests-list");
+    const mins = Math.floor(state.dailySeconds / 60);
+    const quests = [
+      { label: "Complete 1 HK street chat", progress: `${Math.min(state.quests.chatsDone, 1)}/1`, done: state.quests.chatsDone >= 1 },
+      { label: "Catch 2 missing basics", progress: `${Math.min(state.quests.basicsCaught, 2)}/2`, done: state.quests.basicsCaught >= 2 },
+      { label: "Score 3 Tone / Particle wins", progress: `${Math.min(state.quests.miniWins, 3)}/3`, done: state.quests.miniWins >= 3 },
+      { label: "Play 20 minutes today", progress: `${Math.min(mins, 20)}/20m`, done: mins >= 20 }
+    ];
+
+    list.innerHTML = quests
+      .map(q => `
+        <li class="quest-item ${q.done ? "done" : ""}">
+          <span>${q.done ? "✅" : "⬜"} ${q.label}</span>
+          <strong>${q.progress}</strong>
+        </li>
+      `)
+      .join("");
+  }
+
+  setInterval(() => {
+    if (!document.hidden) {
+      state.dailySeconds += 1;
+      if (state.dailySeconds % 10 === 0) {
+        saveState();
+        updateHUD();
+      }
+    }
+  }, 1000);
+
+  // --- NAVIGATION ---
+  function switchView(viewName) {
+    document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+    document.querySelectorAll(".nav-tab").forEach(t => t.classList.remove("active"));
+
+    const target = document.getElementById(`view-${viewName}`);
+    if (target) target.classList.add("active");
+
+    const tab = document.querySelector(`.nav-tab[data-view="${viewName}"]`);
+    if (tab) tab.classList.add("active");
+
+    if (viewName === "notebook") renderNotebook();
+    if (viewName === "map") {
+      renderHongKongMap();
+      renderLocations();
+    }
+  }
+
+  // --- INTERACTIVE HONG KONG TRAVEL & RPG MAP (3-TIER UNLOCK SYSTEM) ---
+  function isDistrictUnlocked(d) {
+    return (state.completedLocations || []).length >= (d.requiredChats || 0);
+  }
+
+  function isLocationUnlocked(loc) {
+    const dist = CANTONESE_DATA.districts.find(d => d.id === loc.districtId);
+    return dist ? isDistrictUnlocked(dist) : true;
+  }
+
+  function renderHongKongMap() {
+    const pinsContainer = document.getElementById("hk-district-pins");
+    const cultureBar = document.getElementById("district-culture-bar");
+    const tierPill = document.getElementById("tier-progress-pill");
+    const doneCount = (state.completedLocations || []).length;
+
+    if (tierPill) {
+      if (doneCount < 3) {
+        tierPill.textContent = `Tier 1 (Kowloon) · ${doneCount}/3 places to unlock Tier 2 (HK Island)`;
+      } else if (doneCount < 6) {
+        tierPill.textContent = `Tier 2 (HK Island) · ${doneCount}/6 places to unlock Tier 3 (Islands)`;
+      } else {
+        tierPill.textContent = `🌟 All 9 Hong Kong Districts Unlocked! (${doneCount} completed)`;
+      }
+    }
+
+    pinsContainer.innerHTML = CANTONESE_DATA.districts
+      .map(d => {
+        const unlocked = isDistrictUnlocked(d);
+        const isSel = selectedDistrictId === d.id;
+        const isWish = (state.wishlistDistricts || []).includes(d.id);
+        return `
+          <button class="district-pin ${isSel ? "selected" : ""} ${unlocked ? "" : "locked"} ${isWish ? "wishlisted" : ""}"
+                  style="left:${d.x}%; top:${d.y}%;"
+                  data-district="${d.id}">
+            ${isWish ? "⭐" : unlocked ? "📍" : "🔒"} ${d.nameZh}
+            <small>${d.nameEn}</small>
+          </button>
+        `;
+      })
+      .join("");
+
+    pinsContainer.querySelectorAll("[data-district]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.district;
+        selectedDistrictId = selectedDistrictId === id ? null : id;
+        const dist = CANTONESE_DATA.districts.find(x => x.id === id);
+        if (dist) CantoAudio.speak(dist.nameZh, 0.9);
+        renderHongKongMap();
+        renderLocations();
+      });
+    });
+
+    const activeDist = CANTONESE_DATA.districts.find(d => d.id === selectedDistrictId);
+    if (activeDist) {
+      const unlocked = isDistrictUnlocked(activeDist);
+      const isWish = (state.wishlistDistricts || []).includes(activeDist.id);
+      const needMore = Math.max(0, activeDist.requiredChats - doneCount);
+
+      cultureBar.innerHTML = `
+        <div class="travel-guide-top">
+          <div>
+            <strong>🏮 ${activeDist.nameZh} (${formatJyutping(activeDist.nameJp)}) · ${activeDist.nameEn}</strong>
+            <span style="color:var(--ink-muted); font-size:0.82rem;"> · ${activeDist.region} (Tier ${activeDist.tier})</span>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button id="btn-hear-district" class="mini-audio-btn">🔊 Hear Name</button>
+            <button id="btn-wishlist-district" class="mini-audio-btn">
+              ${isWish ? "⭐ On My HK Trip List" : "☆ Add to My HK Trip List"}
+            </button>
+          </div>
+        </div>
+        <div class="travel-guide-grid">
+          <div class="travel-guide-item"><strong>✨ Neighborhood Vibe</strong>${activeDist.vibe}</div>
+          <div class="travel-guide-item"><strong>📸 Must-See Spots</strong>${activeDist.mustSee}</div>
+          <div class="travel-guide-item"><strong>🚇 Getting There</strong>${activeDist.transit}</div>
+          <div class="travel-guide-item"><strong>🍜 Must-Try Local Food</strong>${formatJyutping(activeDist.localFood)}</div>
+        </div>
+        ${
+          unlocked
+            ? ""
+            : `<div style="margin-top:8px; font-size:0.82rem; color:#7c4d00;">🔒 <strong>RPG Lock:</strong> Complete ${needMore} more place${needMore === 1 ? "" : "s"} to unlock ${activeDist.nameEn}'s Cantonese conversation! (You can still explore &amp; bookmark it anytime.)</div>`
+        }
+      `;
+
+      document.getElementById("btn-hear-district").addEventListener("click", () => {
+        CantoAudio.speak(activeDist.nameZh, 0.88);
+      });
+      document.getElementById("btn-wishlist-district").addEventListener("click", () => {
+        const idx = state.wishlistDistricts.indexOf(activeDist.id);
+        if (idx === -1) {
+          state.wishlistDistricts.push(activeDist.id);
+          showToast(`⭐ Added ${activeDist.nameZh} (${activeDist.nameEn}) to your HK Trip Wishlist!`);
+        } else {
+          state.wishlistDistricts.splice(idx, 1);
+        }
+        saveState();
+        renderHongKongMap();
+      });
+    } else {
+      const wishNames = (state.wishlistDistricts || [])
+        .map(id => CANTONESE_DATA.districts.find(d => d.id === id))
+        .filter(Boolean)
+        .map(d => `${d.nameZh} (${d.nameEn})`)
+        .join(" · ");
+
+      cultureBar.innerHTML = `
+        <strong>🗺️ Explore Hong Kong's 9 Iconic Districts:</strong> Click any pin on the map to hear its Cantonese name, see MTR/Ferry routes, must-try food, and plan where you'd tour in real life!
+        ${wishNames ? `<div style="margin-top:6px;"><strong>⭐ Your HK Trip Wishlist:</strong> ${wishNames}</div>` : ""}
+      `;
+    }
+  }
+
+  function renderLocations() {
+    const grid = document.getElementById("locations-grid");
+    const filtered = selectedDistrictId
+      ? CANTONESE_DATA.locations.filter(l => l.districtId === selectedDistrictId)
+      : CANTONESE_DATA.locations;
+    const doneCount = (state.completedLocations || []).length;
+
+    grid.innerHTML = filtered
+      .map(loc => {
+        const unlocked = isLocationUnlocked(loc);
+        const completed = (state.completedLocations || []).includes(loc.id);
+        const h = state.hearts[loc.id] || 1;
+        const heartsStr = "❤️".repeat(Math.min(h, 5)) + "🤍".repeat(Math.max(0, 5 - h));
+        const dist = CANTONESE_DATA.districts.find(d => d.id === loc.districtId);
+        const req = dist ? dist.requiredChats : 0;
+
+        return `
+          <div class="location-card ${unlocked ? "" : "locked-card"}">
+            <div>
+              <div class="loc-top">
+                <div>
+                  <h3 class="loc-title">${completed ? "✅ " : ""}${loc.name} <span style="font-size:0.8rem; font-weight:500;">${formatJyutping(loc.nameJp)}</span></h3>
+                  <p class="loc-sub">${dist ? dist.nameZh + " · " : ""}${loc.enName} · ${loc.npcName}</p>
+                </div>
+                <div class="loc-emoji">${unlocked ? loc.emoji : "🔒"}</div>
+              </div>
+              <p class="loc-desc" style="margin-top: 10px;">${loc.desc}</p>
+            </div>
+            <div>
+              <div class="loc-tags" style="margin-bottom: 12px;">
+                ${loc.tags.map(t => `<span class="loc-tag">${t}</span>`).join("")}
+              </div>
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span title="Friendship with ${loc.npcName}">${heartsStr}</span>
+                ${
+                  unlocked
+                    ? `<button class="action-btn primary" data-open-loc="${loc.id}">${completed ? "Chat Again →" : "Enter &amp; Chat →"}</button>`
+                    : `<button class="action-btn secondary" disabled>🔒 Finish ${Math.max(0, req - doneCount)} more spot${req - doneCount === 1 ? "" : "s"}</button>`
+                }
+              </div>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+
+    grid.querySelectorAll("[data-open-loc]").forEach(btn => {
+      btn.addEventListener("click", () => startLocationScene(btn.dataset.openLoc));
+    });
+  }
+
+  // --- CONVERSATION ENGINE ---
+  function startLocationScene(locId) {
+    activeLocation = CANTONESE_DATA.locations.find(l => l.id === locId) || CANTONESE_DATA.locations[0];
+    currentNodeId = activeLocation.scene[0].id;
+    selectedReply = null;
+
+    document.getElementById("npc-avatar").textContent = activeLocation.emoji;
+    document.getElementById("npc-name").textContent = activeLocation.npcName;
+    document.getElementById("scene-subtitle").textContent = `${activeLocation.name} · ${activeLocation.enName}`;
+    updateHeartsDisplay();
+
+    document.getElementById("chat-log").innerHTML = "";
+    switchView("dialogue");
+    playSceneNode(currentNodeId);
+  }
+
+  function updateHeartsDisplay() {
+    if (!activeLocation) return;
+    const h = state.hearts[activeLocation.id] || 1;
+    document.getElementById("npc-hearts").textContent =
+      "❤️".repeat(Math.min(h, 5)) + "🤍".repeat(Math.max(0, 5 - h));
+  }
+
+  function playSceneNode(nodeId) {
+    const node = activeLocation.scene.find(n => n.id === nodeId);
+    if (!node) return;
+    currentNodeId = nodeId;
+    selectedReply = null;
+
+    appendChatBubble({
+      who: "npc",
+      speaker: activeLocation.npcName,
+      zh: node.npcZh,
+      jp: node.npcJp,
+      en: node.npcEn,
+      tokens: node.tokens
+    });
+
+    CantoAudio.speak(node.npcZh, 0.92);
+    renderReplyOptions(node.replies);
+  }
+
+  function appendChatBubble({ who, speaker, zh, jp, en, tokens }) {
+    const log = document.getElementById("chat-log");
+    const div = document.createElement("div");
+    div.className = `chat-bubble ${who}`;
+    div.innerHTML = `
+      <div class="bubble-speaker">
+        <span>${escapeHtml(speaker)}</span>
+      </div>
+      <div class="bubble-zh">${renderCatchableChinese(zh, tokens)}</div>
+      <div class="bubble-jp">${formatJyutping(jp)}</div>
+      <div class="bubble-en en-text">${escapeHtml(en)}</div>
+      <div class="bubble-audio-btns">
+        <button class="mini-audio-btn" data-say="${escapeHtml(zh)}" data-rate="0.95">🔊 Listen</button>
+        <button class="mini-audio-btn" data-say="${escapeHtml(zh)}" data-rate="0.68">🐢 Slow</button>
+        ${who === "npc" ? `<button class="mini-audio-btn mimic-btn" data-mimic="${escapeHtml(zh)}" data-mimic-jp="${escapeHtml(jp)}" data-mimic-en="${escapeHtml(en)}">🎤 Mimic / Shadow</button>` : ""}
+      </div>
+      <div class="bubble-mimic-result hidden"></div>
+    `;
+
+    div.querySelectorAll(".mini-audio-btn[data-say]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        CantoAudio.speak(btn.dataset.say, parseFloat(btn.dataset.rate));
+      });
+    });
+
+    // NEW: Mimic / Shadow the NPC's question or line!
+    const mimicBtn = div.querySelector(".mimic-btn");
+    if (mimicBtn) {
+      const resultEl = div.querySelector(".bubble-mimic-result");
+      mimicBtn.addEventListener("click", () => {
+        const targetZh = mimicBtn.dataset.mimic;
+        const targetJp = mimicBtn.dataset.mimicJp;
+        const targetEn = mimicBtn.dataset.mimicEn;
+
+        CantoAudio.listenCantonese({
+          onStart: () => {
+            mimicBtn.textContent = "⏹️ Listening... (tap to stop)";
+            resultEl.className = "bubble-mimic-result";
+            resultEl.textContent = "🎙️ Repeat the local's line out loud...";
+            resultEl.classList.remove("hidden");
+          },
+          onInterim: (liveText) => {
+            resultEl.textContent = `🎙️ Hearing: "${liveText}"...`;
+          },
+          onResult: (transcripts) => {
+            const best = transcripts.reduce((top, tr) => {
+              const s = CantoAudio.scorePronunciation(targetZh, tr);
+              return s > top.score ? { text: tr, score: s } : top;
+            }, { text: transcripts[0] || "", score: 0 });
+
+            if (best.score >= 0.4) {
+              resultEl.className = "bubble-mimic-result good";
+              resultEl.textContent = `🎉 Nice shadowing! Heard "${best.text}" (+10 XP)`;
+              addXP(10);
+              recordAdaptiveResult({ zh: targetZh, jp: targetJp, en: targetEn }, true);
+            } else {
+              resultEl.className = "bubble-mimic-result";
+              resultEl.textContent = `Heard "${best.text}". Tap 🐢 Slow and mimic the rhythm once more!`;
+              recordAdaptiveResult({ zh: targetZh, jp: targetJp, en: targetEn }, false);
+            }
+          },
+          onError: (msg) => {
+            resultEl.className = "bubble-mimic-result";
+            resultEl.textContent = msg;
+            resultEl.classList.remove("hidden");
+          },
+          onEnd: () => {
+            mimicBtn.textContent = "🎤 Mimic / Shadow";
+          }
+        });
+      });
+    }
+
+    div.querySelectorAll(".catchable-word, .catchable-char").forEach(wordEl => {
+      wordEl.addEventListener("click", () => openWordModal(wordEl.dataset.word));
+    });
+
+    log.appendChild(div);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function renderReplyOptions(replies) {
+    const container = document.getElementById("reply-options");
+    const speakStage = document.getElementById("speak-stage");
+    const feedback = document.getElementById("mic-feedback");
+
+    speakStage.classList.add("hidden");
+    feedback.classList.add("hidden");
+    container.innerHTML = "";
+    document.getElementById("speech-status").textContent = "Select a reply below, listen, then tap 🎤 Speak Cantonese!";
+
+    replies.forEach((rep, idx) => {
+      const btn = document.createElement("button");
+      btn.className = "reply-card";
+      btn.innerHTML = `
+        <div class="rc-zh">${escapeHtml(rep.zh)}</div>
+        <div class="rc-jp">${formatJyutping(rep.jp)}</div>
+        <div class="rc-en en-text">${escapeHtml(rep.en)}</div>
+      `;
+      btn.addEventListener("click", () => selectReply(rep, btn));
+      container.appendChild(btn);
+
+      if (replies.length === 1 && idx === 0) selectReply(rep, btn);
+    });
+  }
+
+  function selectReply(reply, cardEl) {
+    selectedReply = reply;
+    document.querySelectorAll(".reply-card").forEach(c => c.classList.remove("selected"));
+    cardEl.classList.add("selected");
+
+    document.getElementById("selected-phrase-zh").innerHTML = renderCatchableChinese(reply.zh);
+    document.getElementById("selected-phrase-zh").querySelectorAll(".catchable-word, .catchable-char").forEach(w => {
+      w.addEventListener("click", () => openWordModal(w.dataset.word));
+    });
+    document.getElementById("selected-phrase-jp").innerHTML = formatJyutping(reply.jp);
+    document.getElementById("selected-phrase-en").innerHTML = `<span class="en-text">${escapeHtml(reply.en)}</span>`;
+
+    document.getElementById("speak-stage").classList.remove("hidden");
+    document.getElementById("mic-feedback").classList.add("hidden");
+    document.getElementById("speech-status").textContent = "Tap 🎤 once, speak, and pause — it finishes automatically (or tap again to stop)!";
+  }
+
+  function completeSelectedReply(bonusMsg) {
+    if (!selectedReply) return;
+    const reply = selectedReply;
+
+    appendChatBubble({
+      who: "player",
+      speaker: "You (你)",
+      zh: reply.zh,
+      jp: reply.jp,
+      en: reply.en,
+      tokens: reply.tokens
+    });
+
+    addXP(20);
+
+    if (reply.next === "END") {
+      state.hearts[activeLocation.id] = Math.min(5, (state.hearts[activeLocation.id] || 1) + 1);
+      state.quests.chatsDone += 1;
+      const prevDone = (state.completedLocations || []).length;
+      if (!state.completedLocations.includes(activeLocation.id)) {
+        state.completedLocations.push(activeLocation.id);
+      }
+      const newDone = state.completedLocations.length;
+      if (prevDone < 3 && newDone >= 3) {
+        showToast("🎉 Tier 2 Unlocked! Cross Victoria Harbour to Central, Causeway Bay & The Peak!");
+      } else if (prevDone < 6 && newDone >= 6) {
+        showToast("🎉 Tier 3 Unlocked! Explore Lantau Island, Stanley & Sai Kung!");
+      }
+      saveState();
+      updateHeartsDisplay();
+      updateHUD();
+
+      document.getElementById("speak-stage").classList.add("hidden");
+      document.getElementById("reply-options").innerHTML = `
+        <div class="mg-feedback good" style="grid-column: 1 / -1; margin: 0;">
+          <strong>🎉 Scene Complete!</strong> ${activeLocation.npcName} loved chatting with you! (+1 ❤️ &amp; +30 Bonus XP)<br/>
+          <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
+            <button id="btn-scene-map" class="action-btn primary">🗺️ Back to Hong Kong Map</button>
+            <button id="btn-scene-particles" class="action-btn secondary">✨ Practice Particles</button>
+            <button id="btn-scene-replay" class="action-btn secondary">↻ Replay Scene</button>
+          </div>
+        </div>
+      `;
+      addXP(30);
+      document.getElementById("btn-scene-map").addEventListener("click", () => switchView("map"));
+      document.getElementById("btn-scene-particles").addEventListener("click", () => switchView("particles"));
+      document.getElementById("btn-scene-replay").addEventListener("click", () => startLocationScene(activeLocation.id));
+    } else {
+      if (bonusMsg) showToast(bonusMsg);
+      setTimeout(() => playSceneNode(reply.next), 450);
+    }
+  }
+
+  // --- WORD INSPECTOR & MISSING BASICS ---
+  function getWordInfo(wordKey) {
+    return CANTONESE_DATA.basicsDict[wordKey] || {
+      zh: wordKey,
+      jp: "",
+      en: "Tap Listen to hear this character in Cantonese, or catch it to add your own note!",
+      type: "Character",
+      note: "Part of the sentence — click Listen / Slow to hear how it sounds in HK Cantonese."
+    };
+  }
+
+  function openWordModal(wordKey) {
+    const info = getWordInfo(wordKey);
+    modalWordKey = wordKey;
+
+    document.getElementById("modal-type-badge").textContent = info.type || "Basic";
+    document.getElementById("modal-zh").textContent = info.zh;
+    document.getElementById("modal-jp").innerHTML = info.jp ? formatJyutping(info.jp) : "<em>(Tap Listen to hear)</em>";
+    document.getElementById("modal-en").textContent = info.en;
+    document.getElementById("modal-note").textContent = info.note || "";
+    document.getElementById("modal-mic-feedback").classList.add("hidden");
+
+    const already = state.missingBasics.some(b => b.zh === info.zh);
+    const catchBtn = document.getElementById("modal-catch-btn");
+    catchBtn.textContent = already ? "✅ Saved in Missing Basics" : "📌 Catch as Missing Basic (+10 XP)";
+    catchBtn.disabled = already;
+
+    document.getElementById("word-modal").classList.remove("hidden");
+    CantoAudio.speak(info.zh, 0.88);
+  }
+
+  function catchBasic(item) {
+    if (state.missingBasics.some(b => b.zh === item.zh)) return;
+    state.missingBasics.unshift({
+      zh: item.zh,
+      jp: item.jp,
+      en: item.en,
+      type: item.type || "Custom Basic",
+      note: item.note || "",
+      practiced: 0,
+      mastered: false
+    });
+    state.quests.basicsCaught += 1;
+    // Also queue it in the Adaptive Engine so it resurfaces tomorrow!
+    recordAdaptiveResult(item, false);
+    addXP(10);
+    saveState();
+    updateHUD();
+    showToast(`📌 Caught "${item.zh}" into Missing Basics! (+10 XP)`);
+
+    document.querySelectorAll(`.catchable-word[data-word="${item.zh}"]`).forEach(el => {
+      el.classList.add("caught");
+    });
+  }
+
+  function renderNotebook() {
+    const grid = document.getElementById("notebook-list");
+    if (!state.missingBasics.length) {
+      grid.innerHTML = `
+        <div class="basic-card" style="grid-column: 1 / -1; text-align:center; padding: 32px;">
+          <h3>No Missing Basics Caught Yet!</h3>
+          <p style="color: var(--ink-muted);">
+            Start a conversation on the <strong>Hong Kong Map</strong> and tap any underlined Cantonese word or particle you're unsure about — or click <strong>+ Add My Own Basic</strong> to log something from your daily study plan!
+          </p>
+        </div>
+      `;
+      return;
+    }
+
+    grid.innerHTML = state.missingBasics
+      .map((item, idx) => `
+        <div class="basic-card">
+          <div class="basic-card-top">
+            <div>
+              <div style="font-size:1.5rem; font-weight:800;">${escapeHtml(item.zh)}</div>
+              <div style="font-size:0.95rem;">${formatJyutping(item.jp)}</div>
+            </div>
+            <span class="basic-status ${item.mastered ? "mastered" : ""}">
+              ${item.mastered ? "🌟 Mastered" : `Practiced ${item.practiced || 0}×`}
+            </span>
+          </div>
+          <div style="font-weight:600; font-size:0.92rem;">${escapeHtml(item.en)}</div>
+          ${item.note ? `<div style="font-size:0.82rem; color:var(--ink-muted);">${escapeHtml(item.note)}</div>` : ""}
+          <div class="basic-card-actions">
+            <button class="mini-audio-btn" data-nb-say="${escapeHtml(item.zh)}" data-rate="0.92">🔊 Listen</button>
+            <button class="mini-audio-btn" data-nb-say="${escapeHtml(item.zh)}" data-rate="0.68">🐢 Slow</button>
+            <button class="mini-audio-btn" data-nb-master="${idx}">
+              ${item.mastered ? "↺ Unmark" : "✓ Mastered"}
+            </button>
+            <button class="mini-audio-btn" data-nb-del="${idx}" title="Remove">🗑</button>
+          </div>
+        </div>
+      `)
+      .join("");
+
+    grid.querySelectorAll("[data-nb-say]").forEach(btn => {
+      btn.addEventListener("click", () => CantoAudio.speak(btn.dataset.nbSay, parseFloat(btn.dataset.rate)));
+    });
+    grid.querySelectorAll("[data-nb-master]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const i = parseInt(btn.dataset.nbMaster, 10);
+        state.missingBasics[i].mastered = !state.missingBasics[i].mastered;
+        saveState();
+        renderNotebook();
+      });
+    });
+    grid.querySelectorAll("[data-nb-del]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const i = parseInt(btn.dataset.nbDel, 10);
+        state.missingBasics.splice(i, 1);
+        saveState();
+        updateHUD();
+        renderNotebook();
+      });
+    });
+  }
+
+  function addXP(amount) {
+    state.xp += amount;
+    saveState();
+    updateHUD();
+  }
+
+  // --- EVENT WIRING ---
+  document.querySelectorAll(".nav-tab").forEach(tab => {
+    tab.addEventListener("click", () => {
+      const view = tab.dataset.view;
+      if (view === "dialogue" && !activeLocation) {
+        startLocationScene("teahouse");
+      } else {
+        switchView(view);
+      }
+    });
+  });
+
+  document.getElementById("btn-toggle-english").addEventListener("click", () => {
+    state.showEnglish = !state.showEnglish;
+    saveState();
+    updateHUD();
+  });
+
+  document.getElementById("btn-toggle-tones").addEventListener("click", () => {
+    state.showTones = !state.showTones;
+    saveState();
+    updateHUD();
+  });
+
+  document.getElementById("btn-show-all-districts").addEventListener("click", () => {
+    selectedDistrictId = null;
+    renderHongKongMap();
+    renderLocations();
+  });
+
+  document.getElementById("btn-start-adaptive").addEventListener("click", () => {
+    switchView("tones");
+    MiniGames.startAdaptiveDrill();
+  });
+
+  document.getElementById("btn-back-map").addEventListener("click", () => switchView("map"));
+  document.getElementById("btn-restart-scene").addEventListener("click", () => {
+    if (activeLocation) startLocationScene(activeLocation.id);
+  });
+
+  document.getElementById("btn-listen-normal").addEventListener("click", () => {
+    if (selectedReply) CantoAudio.speak(selectedReply.zh, 0.92);
+  });
+
+  document.getElementById("btn-listen-slow").addEventListener("click", () => {
+    if (selectedReply) CantoAudio.speak(selectedReply.zh, 0.66);
+  });
+
+  document.getElementById("btn-skip-mic").addEventListener("click", () => {
+    completeSelectedReply("Nice speaking practice! (+20 XP)");
+  });
+
+  document.getElementById("btn-mic-speak").addEventListener("click", () => {
+    if (!selectedReply) return;
+    const micBtn = document.getElementById("btn-mic-speak");
+    const fb = document.getElementById("mic-feedback");
+
+    CantoAudio.listenCantonese({
+      onStart: () => {
+        micBtn.classList.add("listening");
+        micBtn.textContent = "⏹️ Listening... (tap to stop)";
+        fb.className = "mic-feedback good";
+        fb.textContent = "🎙️ Speak now — finishes automatically when you pause...";
+        fb.classList.remove("hidden");
+      },
+      onInterim: (liveText) => {
+        fb.textContent = `🎙️ Hearing: "${liveText}"...`;
+      },
+      onResult: (transcripts) => {
+        const best = transcripts.reduce((top, tr) => {
+          const s = CantoAudio.scorePronunciation(selectedReply.zh, tr);
+          return s > top.score ? { text: tr, score: s } : top;
+        }, { text: transcripts[0] || "", score: 0 });
+
+        if (best.score >= 0.4) {
+          fb.className = "mic-feedback good";
+          fb.textContent = `🎉 Great pronunciation! Heard: "${best.text}" (+20 XP)`;
+          fb.classList.remove("hidden");
+          recordAdaptiveResult(selectedReply, true);
+          setTimeout(() => completeSelectedReply("Awesome spoken Cantonese!"), 700);
+        } else {
+          fb.className = "mic-feedback try-again";
+          fb.innerHTML = `Heard: <strong>"${escapeHtml(best.text)}"</strong>. Try listening slowly once and speaking again — or click <em>I said it aloud →</em>!`;
+          fb.classList.remove("hidden");
+          recordAdaptiveResult(selectedReply, false);
+        }
+      },
+      onError: (msg) => {
+        fb.className = "mic-feedback try-again";
+        fb.textContent = msg;
+        fb.classList.remove("hidden");
+      },
+      onEnd: () => {
+        micBtn.classList.remove("listening");
+        micBtn.textContent = "🎤 Speak Cantonese";
+      }
+    });
+  });
+
+  // Word Inspector Modal Controls
+  function closeWordModal() {
+    document.getElementById("word-modal").classList.add("hidden");
+  }
+  document.getElementById("modal-close").addEventListener("click", closeWordModal);
+  document.querySelector("#word-modal .modal-backdrop").addEventListener("click", closeWordModal);
+
+  document.getElementById("modal-play-normal").addEventListener("click", () => {
+    if (modalWordKey) CantoAudio.speak(modalWordKey, 0.92);
+  });
+
+  document.getElementById("modal-play-slow").addEventListener("click", () => {
+    if (modalWordKey) CantoAudio.speak(modalWordKey, 0.65);
+  });
+
+  document.getElementById("modal-speak-test").addEventListener("click", () => {
+    if (!modalWordKey) return;
+    const info = getWordInfo(modalWordKey);
+    const btn = document.getElementById("modal-speak-test");
+    const fb = document.getElementById("modal-mic-feedback");
+    CantoAudio.listenCantonese({
+      onStart: () => {
+        btn.textContent = "⏹️ Listening...";
+        fb.className = "mic-feedback good";
+        fb.textContent = "🎙️ Say it out loud...";
+        fb.classList.remove("hidden");
+      },
+      onInterim: (liveText) => {
+        fb.textContent = `🎙️ Hearing: "${liveText}"...`;
+      },
+      onResult: (transcripts) => {
+        const bestScore = Math.max(...transcripts.map(t => CantoAudio.scorePronunciation(info.zh, t)));
+        fb.className = bestScore >= 0.45 ? "mic-feedback good" : "mic-feedback try-again";
+        fb.textContent = bestScore >= 0.45
+          ? `🎉 Spot on! Heard "${transcripts[0]}".`
+          : `Heard "${transcripts[0]}". Listen slow and try matching the tone!`;
+        fb.classList.remove("hidden");
+      },
+      onError: (msg) => {
+        fb.className = "mic-feedback try-again";
+        fb.textContent = msg;
+        fb.classList.remove("hidden");
+      },
+      onEnd: () => { btn.textContent = "🎤 Try Saying It"; }
+    });
+  });
+
+  document.getElementById("modal-catch-btn").addEventListener("click", () => {
+    if (!modalWordKey) return;
+    const info = getWordInfo(modalWordKey);
+    catchBasic(info);
+    const btn = document.getElementById("modal-catch-btn");
+    btn.textContent = "✅ Saved in Missing Basics";
+    btn.disabled = true;
+  });
+
+  // Custom Basic Modal
+  function closeCustomModal() {
+    document.getElementById("custom-modal").classList.add("hidden");
+  }
+  document.getElementById("btn-add-custom-basic").addEventListener("click", () => {
+    document.getElementById("custom-modal").classList.remove("hidden");
+  });
+  document.getElementById("custom-modal-close").addEventListener("click", closeCustomModal);
+  document.querySelector("#custom-modal .modal-backdrop").addEventListener("click", closeCustomModal);
+
+  document.getElementById("custom-basic-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const zh = document.getElementById("custom-zh").value.trim();
+    const jp = document.getElementById("custom-jp").value.trim();
+    const en = document.getElementById("custom-en").value.trim();
+    const note = document.getElementById("custom-note").value.trim();
+    if (!zh || !jp || !en) return;
+
+    catchBasic({ zh, jp, en, note, type: "My Daily Plan" });
+    e.target.reset();
+    closeCustomModal();
+    renderNotebook();
+  });
+
+  document.getElementById("btn-drill-missing").addEventListener("click", () => {
+    if (!state.missingBasics.length) {
+      showToast("Catch a few Missing Basics in a conversation (or add your own) first!");
+      return;
+    }
+    switchView("tones");
+    MiniGames.startMissingDrill();
+  });
+
+  MiniGames.init({
+    formatJyutping,
+    addXP,
+    getMissingBasics: () => state.missingBasics,
+    getAdaptiveQueue,
+    recordAdaptiveResult,
+    markBasicPracticed: (zh) => {
+      const item = state.missingBasics.find(b => b.zh === zh);
+      if (item) {
+        item.practiced = (item.practiced || 0) + 1;
+        if (item.practiced >= 3) item.mastered = true;
+        saveState();
+      }
+    },
+    recordMiniGameWin: () => {
+      state.quests.miniWins += 1;
+      saveState();
+      updateHUD();
+    }
+  });
+
+  renderHongKongMap();
+  renderLocations();
+  updateHUD();
+})();
