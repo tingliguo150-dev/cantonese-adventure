@@ -971,6 +971,56 @@
     MiniGames.startMissingDrill();
   });
 
+  // One-tap Copy / Export Progress (for sharing with AI or backing up across devices)
+  document.getElementById("btn-export-progress").addEventListener("click", async () => {
+    const weakSpots = getAdaptiveQueue()
+      .slice(0, 12)
+      .map(w => `${w.zh} (${w.jp || "?"}) — ${w.reason}`);
+    const summary = [
+      "=== Yum Cha Chronicles Progress ===",
+      `XP: ${state.xp} | Streak: ${state.streak}d | Today: ${Math.floor(state.dailySeconds / 60)} min`,
+      `Completed HK Spots (${(state.completedLocations || []).length}): ${(state.completedLocations || []).join(", ") || "none yet"}`,
+      `HK Trip Wishlist: ${(state.wishlistDistricts || []).join(", ") || "none yet"}`,
+      `Missing Basics (${state.missingBasics.length}): ${state.missingBasics.map(b => `${b.zh} (${b.jp})`).join(", ") || "none yet"}`,
+      `Top Weak Spots: ${weakSpots.join(" | ") || "none yet"}`,
+      "---RAW_JSON---",
+      JSON.stringify(state)
+    ].join("\n");
+
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(summary);
+        showToast("📤 Progress copied! Paste it into our chat anytime.");
+        return;
+      }
+    } catch {
+      // Fallback below for iOS Safari if clipboard API requires manual copy
+    }
+    window.prompt("Copy your progress text below:", summary);
+  });
+
+  // Restore / Import Progress from a previously copied export
+  document.getElementById("btn-import-progress").addEventListener("click", () => {
+    const raw = window.prompt("Paste your exported progress text (or RAW JSON) here:");
+    if (!raw) return;
+    try {
+      const jsonPart = raw.includes("---RAW_JSON---")
+        ? raw.split("---RAW_JSON---")[1].trim()
+        : raw.trim();
+      const imported = JSON.parse(jsonPart);
+      if (typeof imported !== "object" || imported === null) throw new Error("Invalid");
+      state = { ...state, ...imported };
+      saveState();
+      updateHUD();
+      renderHongKongMap();
+      renderLocations();
+      renderNotebook();
+      showToast("📥 Progress restored!");
+    } catch {
+      showToast("Couldn't read that progress text—make sure you pasted the full export!");
+    }
+  });
+
   MiniGames.init({
     formatJyutping,
     addXP,
