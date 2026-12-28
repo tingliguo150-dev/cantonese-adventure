@@ -1,45 +1,96 @@
-// Cantonese Audio (Web Speech TTS zh-HK) & Live-Caption Microphone Pronunciation Helper
+// Cantonese Audio (Web Speech TTS zh-HK — iOS Safari hardened) & Live-Caption Microphone Helper
 
 const CantoAudio = (() => {
   let cachedVoice = null;
+  let audioUnlocked = false;
   let activeRecognition = null;
 
   function findCantoneseVoice() {
     if (!("speechSynthesis" in window)) return null;
-    const voices = window.speechSynthesis.getVoices();
+    const voices = window.speechSynthesis.getVoices() || [];
     if (!voices.length) return null;
 
-    const exactHK = voices.find(v =>
+    // 1. Prefer local/downloaded Hong Kong Cantonese voices (e.g., Sinji on iOS/macOS)
+    const localHK = voices.find(v =>
+      v.localService && v.lang && (v.lang.toLowerCase() === "zh-hk" || v.lang.toLowerCase() === "yue-hk")
+    );
+    if (localHK) return localHK;
+
+    // 2. Any zh-HK / yue voice
+    const anyHK = voices.find(v =>
       v.lang && (v.lang.toLowerCase() === "zh-hk" || v.lang.toLowerCase() === "yue-hk" || v.lang.toLowerCase().startsWith("yue"))
     );
-    if (exactHK) return exactHK;
+    if (anyHK) return anyHK;
 
-    const nameMatch = voices.find(v =>
-      /cantonese|hong kong|sin-?ji|sinji/i.test(v.name)
-    );
+    // 3. Name match (Sinji / Cantonese / Hong Kong)
+    const nameMatch = voices.find(v => /cantonese|hong kong|sin-?ji|sinji/i.test(v.name));
     if (nameMatch) return nameMatch;
 
-    return voices.find(v => v.lang && v.lang.toLowerCase().startsWith("zh")) || null;
+    // If no HK voice is found, return null so iOS/Android uses its system default for lang="zh-HK"
+    return null;
   }
 
   if ("speechSynthesis" in window) {
+    // Prime voices list on load
+    window.speechSynthesis.getVoices();
     window.speechSynthesis.onvoiceschanged = () => {
       cachedVoice = findCantoneseVoice();
     };
   }
 
-  function speak(text, rate = 0.95) {
-    if (!("speechSynthesis" in window)) return false;
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = "zh-HK";
-    utter.rate = rate;
-    utter.pitch = 1.0;
+  // Unlock iOS Safari speechSynthesis on the very first user touch/click
+  function unlockAudioOnce() {
+    if (audioUnlocked || !("speechSynthesis" in window)) return;
+    audioUnlocked = true;
+    try {
+      const silent = new SpeechSynthesisUtterance("");
+      silent.lang = "zh-HK";
+      silent.volume = 0;
+      window.speechSynthesis.speak(silent);
+    } catch {
+      // ignore
+    }
+  }
 
-    if (!cachedVoice) cachedVoice = findCantoneseVoice();
-    if (cachedVoice) utter.voice = cachedVoice;
+  window.addEventListener("touchstart", unlockAudioOnce, { once: true, passive: true });
+  window.addEventListener("click", unlockAudioOnce, { once: true, passive: true });
 
-    window.speechSynthesis.speak(utter);
+  function speak(text, rate = 0.92) {
+    if (!("speechSynthesis" in window) || !text) return false;
+
+    const synth = window.speechSynthesis;
+
+    const doSpeak = () => {
+      try {
+        if (synth.paused) synth.resume();
+      } catch {
+        // ignore
+      }
+
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = "zh-HK";
+      utter.rate = rate;
+      utter.pitch = 1.0;
+      utter.volume = 1.0;
+
+      if (!cachedVoice) cachedVoice = findCantoneseVoice();
+      if (cachedVoice) {
+        utter.voice = cachedVoice;
+      }
+
+      // Keep reference to prevent Safari garbage-collecting active utterances
+      speak._currentUtter = utter;
+      synth.speak(utter);
+    };
+
+    // iOS Safari bug workaround: calling cancel() right before speak() when idle drops the speech.
+    // Only cancel if actually speaking/pending, then wait briefly before speaking.
+    if (synth.speaking || synth.pending) {
+      synth.cancel();
+      setTimeout(doSpeak, 60);
+    } else {
+      doSpeak();
+    }
     return true;
   }
 
@@ -83,7 +134,6 @@ const CantoAudio = (() => {
   }
 
   function listenCantonese({ onStart, onInterim, onResult, onError, onEnd }) {
-    // If already listening, tapping again stops & finalizes immediately!
     if (activeRecognition) {
       stopListening();
       return null;
@@ -92,7 +142,7 @@ const CantoAudio = (() => {
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
       if (onError) {
-        onError("Microphone speech recognition isn't supported in this browser (try Chrome or Safari on Mac). You can still listen & click 'I said it aloud →'!");
+        onError("Microphone speech recognition isn't supported in this browser (try Safari on iPhone or Chrome on Android/Mac). You can still listen & tap 'I said it aloud →'!");
       }
       if (onEnd) onEnd();
       return null;
@@ -100,7 +150,7 @@ const CantoAudio = (() => {
 
     const recognition = new SpeechRec();
     recognition.lang = "zh-HK";
-    recognition.interimResults = true; // Live captions as you speak!
+    recognition.interimResults = true;
     recognition.maxAlternatives = 3;
 
     let finalTranscripts = [];
@@ -132,7 +182,7 @@ const CantoAudio = (() => {
     recognition.onerror = (event) => {
       let msg = "Couldn't hear clearly — try speaking a bit closer to the mic!";
       if (event.error === "not-allowed") {
-        msg = "Microphone access was blocked. Allow mic access in your browser, or use 'I said it aloud →'.";
+        msg = "Microphone access was blocked. Allow mic access in Safari Settings, or use 'I said it aloud →'.";
       } else if (event.error === "no-speech") {
         msg = "No speech detected — tap the mic button and speak right away!";
       } else if (event.error === "aborted") {
