@@ -64,6 +64,9 @@
         <button id="btn-toggle-tones" class="pill-btn active" title="Show tone colors on Jyutping">
           Tones: ON
         </button>
+        <button id="btn-cloud-sync" class="pill-btn" title="Auto-sync progress across Mac, iPhone, and iPad">
+          ☁️ Sync
+        </button>
       </div>
     </header>
 
@@ -456,6 +459,27 @@
           </label>
           <button type="submit" class="action-btn primary">Save to Missing Basics</button>
         </form>
+      </div>
+    </div>
+
+    <!-- Cloud Sync Modal (Upstash Redis on Vercel) -->
+    <div id="sync-modal" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-backdrop"></div>
+      <div class="modal-card">
+        <button id="sync-modal-close" class="modal-close" aria-label="Close">✕</button>
+        <h3>☁️ Auto-Sync Across Mac, iPhone &amp; iPad</h3>
+        <p class="modal-sub">Enter the same personal Sync Passcode on all your devices. Your XP, HK Map unlocks, Missing Basics &amp; streaks will sync automatically via Upstash Redis!</p>
+        <form id="sync-form" class="custom-form">
+          <label>
+            Personal Sync Passcode (3–40 letters/numbers, e.g. jessie-hk)
+            <input type="text" id="sync-passcode-input" required minlength="3" maxlength="40" placeholder="jessie-hk" />
+          </label>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="submit" class="action-btn primary">☁️ Connect &amp; Sync Now</button>
+            <button type="button" id="btn-sync-disconnect" class="ghost-btn hidden">Disconnect</button>
+          </div>
+        </form>
+        <div id="sync-modal-status" class="mic-feedback hidden"></div>
       </div>
     </div>
 

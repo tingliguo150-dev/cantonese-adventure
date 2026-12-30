@@ -3,6 +3,7 @@
 
 (function () {
   const STORAGE_KEY = "yumChaChronicles_v2";
+  const SYNC_CODE_KEY = "yumChaSyncPasscode_v1";
   const DAILY_GOAL_SECONDS = 20 * 60;
   const REVIEW_INTERVALS_DAYS = [1, 3, 7, 14, 30];
 
@@ -69,8 +70,122 @@
   let selectedReply = null;
   let modalWordKey = null;
 
-  function saveState() {
+  let syncPasscode = localStorage.getItem(SYNC_CODE_KEY) || "";
+  let syncSaveTimer = null;
+
+  function saveState(skipCloud = false) {
+    state.updatedAt = Date.now();
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    if (!skipCloud && syncPasscode) {
+      scheduleCloudPush();
+    }
+  }
+
+  function updateSyncButtonUI(statusText, isActive) {
+    const btn = document.getElementById("btn-cloud-sync");
+    if (!btn) return;
+    btn.textContent = statusText;
+    btn.classList.toggle("active", Boolean(isActive));
+  }
+
+  function scheduleCloudPush() {
+    clearTimeout(syncSaveTimer);
+    updateSyncButtonUI("☁️ Saving...", true);
+    syncSaveTimer = setTimeout(() => {
+      pushToCloud(true);
+    }, 1500);
+  }
+
+  async function pushToCloud(silent = true) {
+    if (!syncPasscode) return false;
+    try {
+      const res = await fetch(`/api/progress?key=${encodeURIComponent(syncPasscode)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(state)
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        updateSyncButtonUI("☁️ Synced", true);
+        return true;
+      }
+      updateSyncButtonUI("☁️ Local", false);
+      if (!silent) showToast(data.error || "Cloud sync unavailable on this host.");
+      return false;
+    } catch {
+      updateSyncButtonUI("☁️ Local", false);
+      return false;
+    }
+  }
+
+  async function pullAndMergeFromCloud(showMessages = false) {
+    if (!syncPasscode) return false;
+    updateSyncButtonUI("☁️ Syncing...", true);
+    try {
+      const res = await fetch(`/api/progress?key=${encodeURIComponent(syncPasscode)}`);
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        updateSyncButtonUI("☁️ Local", false);
+        if (showMessages) {
+          const st = document.getElementById("sync-modal-status");
+          st.className = "mic-feedback try-again";
+          st.textContent = data.error || "Cloud sync works once deployed on Vercel with Upstash Redis linked.";
+          st.classList.remove("hidden");
+        }
+        return false;
+      }
+
+      const cloud = data.state;
+      if (cloud && typeof cloud === "object") {
+        // Smart merge: keep whichever is newer or has more XP, and union completed spots & wishlist!
+        const cloudNewer = (cloud.updatedAt || 0) > (state.updatedAt || 0) || (cloud.xp || 0) > (state.xp || 0);
+        const mergedCompleted = [...new Set([...(state.completedLocations || []), ...(cloud.completedLocations || [])])];
+        const mergedWishlist = [...new Set([...(state.wishlistDistricts || []), ...(cloud.wishlistDistricts || [])])];
+
+        // Merge missingBasics by zh
+        const basicsMap = new Map();
+        [...(cloud.missingBasics || []), ...(state.missingBasics || [])].forEach(b => {
+          if (b && b.zh) basicsMap.set(b.zh, b);
+        });
+
+        const base = cloudNewer ? { ...state, ...cloud } : { ...cloud, ...state };
+        state = {
+          ...base,
+          xp: Math.max(state.xp || 0, cloud.xp || 0),
+          streak: Math.max(state.streak || 1, cloud.streak || 1),
+          completedLocations: mergedCompleted,
+          wishlistDistricts: mergedWishlist,
+          missingBasics: Array.from(basicsMap.values()),
+          adaptiveMemory: { ...(cloud.adaptiveMemory || {}), ...(state.adaptiveMemory || {}) }
+        };
+        saveState(true);
+        updateHUD();
+        renderHongKongMap();
+        renderLocations();
+        renderNotebook();
+      }
+
+      // Push merged result back so all devices stay identical
+      await pushToCloud(true);
+      updateSyncButtonUI("☁️ Synced", true);
+      if (showMessages) {
+        const st = document.getElementById("sync-modal-status");
+        st.className = "mic-feedback good";
+        st.textContent = `✅ Connected & synced with passcode "${syncPasscode}"!`;
+        st.classList.remove("hidden");
+        showToast("☁️ Cloud Sync connected across your devices!");
+      }
+      return true;
+    } catch {
+      updateSyncButtonUI("☁️ Local", false);
+      if (showMessages) {
+        const st = document.getElementById("sync-modal-status");
+        st.className = "mic-feedback try-again";
+        st.textContent = "Cloud sync requires opening your Vercel link (with Upstash Redis linked). Local saving still works!";
+        st.classList.remove("hidden");
+      }
+      return false;
+    }
   }
 
   function formatJyutping(jpStr) {
@@ -1213,7 +1328,44 @@
     goToMap: () => switchView("map")
   });
 
+  // Cloud Sync Modal Wiring
+  function closeSyncModal() {
+    document.getElementById("sync-modal").classList.add("hidden");
+  }
+  document.getElementById("btn-cloud-sync").addEventListener("click", () => {
+    document.getElementById("sync-passcode-input").value = syncPasscode;
+    document.getElementById("btn-sync-disconnect").classList.toggle("hidden", !syncPasscode);
+    document.getElementById("sync-modal-status").classList.add("hidden");
+    document.getElementById("sync-modal").classList.remove("hidden");
+  });
+  document.getElementById("sync-modal-close").addEventListener("click", closeSyncModal);
+  document.querySelector("#sync-modal .modal-backdrop").addEventListener("click", closeSyncModal);
+
+  document.getElementById("sync-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const code = document.getElementById("sync-passcode-input").value.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "");
+    if (code.length < 3) {
+      showToast("Use at least 3 letters or numbers for your sync passcode.");
+      return;
+    }
+    syncPasscode = code;
+    localStorage.setItem(SYNC_CODE_KEY, syncPasscode);
+    document.getElementById("btn-sync-disconnect").classList.remove("hidden");
+    await pullAndMergeFromCloud(true);
+  });
+
+  document.getElementById("btn-sync-disconnect").addEventListener("click", () => {
+    syncPasscode = "";
+    localStorage.removeItem(SYNC_CODE_KEY);
+    updateSyncButtonUI("☁️ Sync", false);
+    closeSyncModal();
+    showToast("Disconnected cloud sync (local progress kept).");
+  });
+
   renderHongKongMap();
   renderLocations();
   updateHUD();
+  if (syncPasscode) {
+    pullAndMergeFromCloud(false);
+  }
 })();
