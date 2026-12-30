@@ -256,8 +256,9 @@
                 <div id="selected-phrase-en" class="phrase-en"></div>
               </div>
               <div class="speak-controls">
-                <button id="btn-listen-normal" class="action-btn secondary">🔊 Listen (1.0x)</button>
-                <button id="btn-listen-slow" class="action-btn secondary">🐢 Slow (0.7x)</button>
+                <button id="btn-listen-normal" class="action-btn secondary">🔊 1.0x</button>
+                <button id="btn-listen-slow" class="action-btn secondary">🐢 0.75x</button>
+                <button id="btn-listen-ultraslow" class="action-btn secondary">🐌 0.5x</button>
                 <button id="btn-mic-speak" class="action-btn primary mic-btn">🎤 Speak Cantonese</button>
                 <button id="btn-skip-mic" class="ghost-btn" title="Use if you are in a quiet place or mic is unavailable">I said it aloud →</button>
               </div>
@@ -276,6 +277,7 @@
               <p>Train your ear &amp; voice on real Cantonese tone contrasts (1–6).</p>
             </div>
             <div class="mg-score-group">
+              <span class="mg-pill">Round: <strong id="tone-round-label">1 / 5</strong></span>
               <span class="mg-pill">Combo: <strong id="tone-combo">0</strong>🔥</span>
               <span class="mg-pill">Score: <strong id="tone-score">0</strong></span>
             </div>
@@ -286,6 +288,11 @@
             <button class="mode-btn" data-tone-mode="speak">🎤 Say the Tone Aloud</button>
             <button class="mode-btn" data-tone-mode="adaptive">🎯 Adaptive Weak Spots</button>
             <button class="mode-btn" data-tone-mode="missing">📓 Drill My Missing Basics</button>
+            <span class="set-size-toggle">
+              Set:
+              <button class="mini-audio-btn active-set" data-tone-set="5">5</button>
+              <button class="mini-audio-btn" data-tone-set="10">10</button>
+            </span>
           </div>
 
           <div id="tone-stage" class="tone-stage">
@@ -294,8 +301,9 @@
               <div id="tone-target-display" class="tone-target-display">?</div>
               <div id="tone-meaning-hint" class="tone-meaning-hint">Listen closely to the pitch!</div>
               <div class="tone-audio-row">
-                <button id="btn-tone-play" class="action-btn primary">🔊 Play Sound</button>
-                <button id="btn-tone-slow" class="action-btn secondary">🐢 Play Slow</button>
+                <button id="btn-tone-play" class="action-btn primary">🔊 1.0x</button>
+                <button id="btn-tone-slow" class="action-btn secondary">🐢 0.75x</button>
+                <button id="btn-tone-ultraslow" class="action-btn secondary">🐌 0.5x</button>
                 <button id="btn-tone-mic" class="action-btn primary hidden">🎤 Speak Now</button>
               </div>
             </div>
@@ -324,6 +332,7 @@
               <p>Sentence-final particles (啦, 喎, 嘅, 咩, 嘛, 囉) give Cantonese its warmth and attitude.</p>
             </div>
             <div class="mg-score-group">
+              <span class="mg-pill">Round: <strong id="particle-round-label">1 / 6</strong></span>
               <span class="mg-pill">Streak: <strong id="particle-combo">0</strong>✨</span>
               <span class="mg-pill">Score: <strong id="particle-score">0</strong></span>
             </div>
@@ -338,7 +347,11 @@
                 <div id="particle-sentence-jp" class="phrase-jp"></div>
                 <div id="particle-sentence-en" class="phrase-en"></div>
               </div>
-              <button id="btn-particle-listen" class="action-btn secondary">🔊 Hear Base Sentence</button>
+              <div class="tone-audio-row">
+                <button id="btn-particle-listen" class="action-btn secondary">🔊 1.0x</button>
+                <button id="btn-particle-slow" class="action-btn secondary">🐢 0.75x</button>
+                <button id="btn-particle-ultraslow" class="action-btn secondary">🐌 0.5x</button>
+              </div>
             </div>
 
             <div id="particle-choices" class="particle-choices"></div>
@@ -404,8 +417,9 @@
         <div id="modal-note" class="modal-note"></div>
 
         <div class="modal-audio-row">
-          <button id="modal-play-normal" class="action-btn secondary">🔊 Listen</button>
-          <button id="modal-play-slow" class="action-btn secondary">🐢 Slow</button>
+          <button id="modal-play-normal" class="action-btn secondary">🔊 1.0x</button>
+          <button id="modal-play-slow" class="action-btn secondary">🐢 0.75x</button>
+          <button id="modal-play-ultraslow" class="action-btn secondary">🐌 0.5x</button>
           <button id="modal-speak-test" class="action-btn secondary">🎤 Try Saying It</button>
         </div>
         <div id="modal-mic-feedback" class="mic-feedback hidden"></div>

@@ -25,8 +25,8 @@
       quests: {
         date: todayKey(),
         chatsDone: 0,
-        basicsCaught: 0,
-        miniWins: 0
+        jyutpingWords: 0,
+        setsDone: 0
       },
       showEnglish: true,
       showTones: true
@@ -47,8 +47,14 @@
         state.streak = state.dailySeconds >= 60 ? state.streak + 1 : state.streak;
         state.lastDate = todayKey();
         state.dailySeconds = 0;
-        state.quests = { date: todayKey(), chatsDone: 0, basicsCaught: 0, miniWins: 0 };
+        state.quests = { date: todayKey(), chatsDone: 0, jyutpingWords: 0, setsDone: 0 };
       }
+      state.quests = {
+        date: todayKey(),
+        chatsDone: state.quests?.chatsDone || 0,
+        jyutpingWords: state.quests?.jyutpingWords || 0,
+        setsDone: state.quests?.setsDone || 0
+      };
       return state;
     } catch {
       return fallback;
@@ -236,8 +242,8 @@
     const mins = Math.floor(state.dailySeconds / 60);
     const quests = [
       { label: "Complete 1 HK street chat", progress: `${Math.min(state.quests.chatsDone, 1)}/1`, done: state.quests.chatsDone >= 1 },
-      { label: "Catch 2 missing basics", progress: `${Math.min(state.quests.basicsCaught, 2)}/2`, done: state.quests.basicsCaught >= 2 },
-      { label: "Score 3 Tone / Particle wins", progress: `${Math.min(state.quests.miniWins, 3)}/3`, done: state.quests.miniWins >= 3 },
+      { label: "Practice 5 Jyutping words", progress: `${Math.min(state.quests.jyutpingWords, 5)}/5`, done: state.quests.jyutpingWords >= 5 },
+      { label: "Finish 1 Tone or Particle set", progress: `${Math.min(state.quests.setsDone, 1)}/1`, done: state.quests.setsDone >= 1 },
       { label: "Play 20 minutes today", progress: `${Math.min(mins, 20)}/20m`, done: mins >= 20 }
     ];
 
@@ -498,8 +504,9 @@
       <div class="bubble-jp">${formatJyutping(jp)}</div>
       <div class="bubble-en en-text">${escapeHtml(en)}</div>
       <div class="bubble-audio-btns">
-        <button class="mini-audio-btn" data-say="${escapeHtml(zh)}" data-rate="0.95">🔊 Listen</button>
-        <button class="mini-audio-btn" data-say="${escapeHtml(zh)}" data-rate="0.68">🐢 Slow</button>
+        <button class="mini-audio-btn" data-say="${escapeHtml(zh)}" data-rate="0.95">🔊 1.0x</button>
+        <button class="mini-audio-btn" data-say="${escapeHtml(zh)}" data-rate="0.75">🐢 0.75x</button>
+        <button class="mini-audio-btn" data-say="${escapeHtml(zh)}" data-rate="0.5">🐌 0.5x</button>
         ${who === "npc" ? `<button class="mini-audio-btn mimic-btn" data-mimic="${escapeHtml(zh)}" data-mimic-jp="${escapeHtml(jp)}" data-mimic-en="${escapeHtml(en)}">🎤 Mimic / Shadow</button>` : ""}
       </div>
       <div class="bubble-mimic-result hidden"></div>
@@ -536,14 +543,20 @@
               return s > top.score ? { text: tr, score: s } : top;
             }, { text: transcripts[0] || "", score: 0 });
 
-            if (best.score >= 0.4) {
+            const pct = Math.round(best.score * 100);
+            if (best.score >= 0.95) {
               resultEl.className = "bubble-mimic-result good";
-              resultEl.textContent = `🎉 Nice shadowing! Heard "${best.text}" (+10 XP)`;
-              addXP(10);
+              resultEl.innerHTML = `<span class="perfect-badge">🌟 100% PERFECT!</span> Heard "${escapeHtml(best.text)}" (+25 XP Perfect Bonus!)`;
+              addXP(25);
+              recordAdaptiveResult({ zh: targetZh, jp: targetJp, en: targetEn }, true);
+            } else if (best.score >= 0.4) {
+              resultEl.className = "bubble-mimic-result good";
+              resultEl.textContent = `✨ ${pct}% Match! Heard "${best.text}" (+12 XP)`;
+              addXP(12);
               recordAdaptiveResult({ zh: targetZh, jp: targetJp, en: targetEn }, true);
             } else {
               resultEl.className = "bubble-mimic-result";
-              resultEl.textContent = `Heard "${best.text}". Tap 🐢 Slow and mimic the rhythm once more!`;
+              resultEl.textContent = `Heard "${best.text}" (${pct}%). Tap 🐌 0.5x and mimic the rhythm once more!`;
               recordAdaptiveResult({ zh: targetZh, jp: targetJp, en: targetEn }, false);
             }
           },
@@ -746,8 +759,9 @@
           <div style="font-weight:600; font-size:0.92rem;">${escapeHtml(item.en)}</div>
           ${item.note ? `<div style="font-size:0.82rem; color:var(--ink-muted);">${escapeHtml(item.note)}</div>` : ""}
           <div class="basic-card-actions">
-            <button class="mini-audio-btn" data-nb-say="${escapeHtml(item.zh)}" data-rate="0.92">🔊 Listen</button>
-            <button class="mini-audio-btn" data-nb-say="${escapeHtml(item.zh)}" data-rate="0.68">🐢 Slow</button>
+            <button class="mini-audio-btn" data-nb-say="${escapeHtml(item.zh)}" data-rate="0.95">🔊 1.0x</button>
+            <button class="mini-audio-btn" data-nb-say="${escapeHtml(item.zh)}" data-rate="0.75">🐢 0.75x</button>
+            <button class="mini-audio-btn" data-nb-say="${escapeHtml(item.zh)}" data-rate="0.5">🐌 0.5x</button>
             <button class="mini-audio-btn" data-nb-master="${idx}">
               ${item.mastered ? "↺ Unmark" : "✓ Mastered"}
             </button>
@@ -826,11 +840,15 @@
   });
 
   document.getElementById("btn-listen-normal").addEventListener("click", () => {
-    if (selectedReply) CantoAudio.speak(selectedReply.zh, 0.92);
+    if (selectedReply) CantoAudio.speak(selectedReply.zh, 0.95);
   });
 
   document.getElementById("btn-listen-slow").addEventListener("click", () => {
-    if (selectedReply) CantoAudio.speak(selectedReply.zh, 0.66);
+    if (selectedReply) CantoAudio.speak(selectedReply.zh, 0.75);
+  });
+
+  document.getElementById("btn-listen-ultraslow").addEventListener("click", () => {
+    if (selectedReply) CantoAudio.speak(selectedReply.zh, 0.5);
   });
 
   document.getElementById("btn-skip-mic").addEventListener("click", () => {
@@ -859,15 +877,23 @@
           return s > top.score ? { text: tr, score: s } : top;
         }, { text: transcripts[0] || "", score: 0 });
 
-        if (best.score >= 0.4) {
+        const pct = Math.round(best.score * 100);
+        if (best.score >= 0.95) {
           fb.className = "mic-feedback good";
-          fb.textContent = `🎉 Great pronunciation! Heard: "${best.text}" (+20 XP)`;
+          fb.innerHTML = `<span class="perfect-badge">🌟 100% PERFECT!</span> Heard: "${escapeHtml(best.text)}" (+35 XP — includes +15 Perfect Bonus!)`;
+          fb.classList.remove("hidden");
+          addXP(15); // +15 extra on top of completeSelectedReply's +20 = +35 XP!
+          recordAdaptiveResult(selectedReply, true);
+          setTimeout(() => completeSelectedReply("🌟 100% Perfect Cantonese! (+35 XP)"), 850);
+        } else if (best.score >= 0.4) {
+          fb.className = "mic-feedback good";
+          fb.textContent = `✨ ${pct}% Match! Heard: "${best.text}" (+20 XP)`;
           fb.classList.remove("hidden");
           recordAdaptiveResult(selectedReply, true);
-          setTimeout(() => completeSelectedReply("Awesome spoken Cantonese!"), 700);
+          setTimeout(() => completeSelectedReply(`✨ ${pct}% pronunciation! (+20 XP)`), 750);
         } else {
           fb.className = "mic-feedback try-again";
-          fb.innerHTML = `Heard: <strong>"${escapeHtml(best.text)}"</strong>. Try listening slowly once and speaking again — or click <em>I said it aloud →</em>!`;
+          fb.innerHTML = `Heard: <strong>"${escapeHtml(best.text)}"</strong> (${pct}%). Try 🐌 0.5x and speak again — or click <em>I said it aloud →</em>!`;
           fb.classList.remove("hidden");
           recordAdaptiveResult(selectedReply, false);
         }
@@ -892,11 +918,15 @@
   document.querySelector("#word-modal .modal-backdrop").addEventListener("click", closeWordModal);
 
   document.getElementById("modal-play-normal").addEventListener("click", () => {
-    if (modalWordKey) CantoAudio.speak(modalWordKey, 0.92);
+    if (modalWordKey) CantoAudio.speak(modalWordKey, 0.95);
   });
 
   document.getElementById("modal-play-slow").addEventListener("click", () => {
-    if (modalWordKey) CantoAudio.speak(modalWordKey, 0.65);
+    if (modalWordKey) CantoAudio.speak(modalWordKey, 0.75);
+  });
+
+  document.getElementById("modal-play-ultraslow").addEventListener("click", () => {
+    if (modalWordKey) CantoAudio.speak(modalWordKey, 0.5);
   });
 
   document.getElementById("modal-speak-test").addEventListener("click", () => {
@@ -916,10 +946,19 @@
       },
       onResult: (transcripts) => {
         const bestScore = Math.max(...transcripts.map(t => CantoAudio.scorePronunciation(info.zh, t)));
-        fb.className = bestScore >= 0.45 ? "mic-feedback good" : "mic-feedback try-again";
-        fb.textContent = bestScore >= 0.45
-          ? `🎉 Spot on! Heard "${transcripts[0]}".`
-          : `Heard "${transcripts[0]}". Listen slow and try matching the tone!`;
+        const pct = Math.round(bestScore * 100);
+        if (bestScore >= 0.95) {
+          fb.className = "mic-feedback good";
+          fb.innerHTML = `<span class="perfect-badge">🌟 100% PERFECT!</span> Heard "${escapeHtml(transcripts[0])}". (+15 Perfect Bonus XP!)`;
+          addXP(15);
+        } else if (bestScore >= 0.45) {
+          fb.className = "mic-feedback good";
+          fb.textContent = `✨ ${pct}% Match! Heard "${transcripts[0]}". (+5 XP)`;
+          addXP(5);
+        } else {
+          fb.className = "mic-feedback try-again";
+          fb.textContent = `Heard "${transcripts[0]}" (${pct}%). Try 🐌 0.5x and match the tone!`;
+        }
         fb.classList.remove("hidden");
       },
       onError: (msg) => {
@@ -1048,8 +1087,9 @@
                     <span class="jp-word-en en-text">${escapeHtml(w.en)}</span>
                   </div>
                   <div class="jp-word-btns">
-                    <button class="mini-audio-btn" data-jpsay="${escapeHtml(w.zh)}" data-rate="0.92" title="Listen">🔊</button>
-                    <button class="mini-audio-btn" data-jpsay="${escapeHtml(w.zh)}" data-rate="0.65" title="Slow">🐢</button>
+                    <button class="mini-audio-btn" data-jpsay="${escapeHtml(w.zh)}" data-rate="0.95" title="1.0x">🔊</button>
+                    <button class="mini-audio-btn" data-jpsay="${escapeHtml(w.zh)}" data-rate="0.75" title="0.75x Slow">🐢</button>
+                    <button class="mini-audio-btn" data-jpsay="${escapeHtml(w.zh)}" data-rate="0.5" title="0.5x Ultra-Slow">🐌</button>
                     <button class="mini-audio-btn" data-jpmic="${escapeHtml(w.zh)}" data-jpjp="${escapeHtml(w.jp)}" data-jpen="${escapeHtml(w.en)}" title="Practice speaking">🎤</button>
                     <button class="mini-audio-btn" data-jpcatch="${escapeHtml(w.zh)}" data-jpjp="${escapeHtml(w.jp)}" data-jpen="${escapeHtml(w.en)}" data-jpcode="${escapeHtml(entry.code)}" title="Save to Missing Basics">📌</button>
                   </div>
@@ -1065,6 +1105,9 @@
     grid.querySelectorAll("[data-jpsay]").forEach(btn => {
       btn.addEventListener("click", () => {
         CantoAudio.speak(btn.dataset.jpsay, parseFloat(btn.dataset.rate));
+        state.quests.jyutpingWords = (state.quests.jyutpingWords || 0) + 1;
+        saveState();
+        updateHUD();
       });
     });
 
@@ -1104,14 +1147,26 @@
               return s > top.score ? { text: tr, score: s } : top;
             }, { text: transcripts[0] || "", score: 0 });
 
-            if (best.score >= 0.45) {
+            const pct = Math.round(best.score * 100);
+            if (best.score >= 0.95) {
               statusEl.className = "jp-mic-status good";
-              statusEl.textContent = `🎉 Nice! Heard "${best.text}" (+5 XP)`;
-              addXP(5);
+              statusEl.innerHTML = `<span class="perfect-badge">🌟 100% PERFECT!</span> Heard "${escapeHtml(best.text)}" (+20 XP Perfect Bonus!)`;
+              addXP(20);
+              state.quests.jyutpingWords = (state.quests.jyutpingWords || 0) + 1;
+              saveState();
+              updateHUD();
+              recordAdaptiveResult({ zh: targetZh, jp: targetJp, en: targetEn }, true);
+            } else if (best.score >= 0.45) {
+              statusEl.className = "jp-mic-status good";
+              statusEl.textContent = `✨ ${pct}% Match! Heard "${best.text}" (+8 XP)`;
+              addXP(8);
+              state.quests.jyutpingWords = (state.quests.jyutpingWords || 0) + 1;
+              saveState();
+              updateHUD();
               recordAdaptiveResult({ zh: targetZh, jp: targetJp, en: targetEn }, true);
             } else {
               statusEl.className = "jp-mic-status";
-              statusEl.textContent = `Heard "${best.text}" — tap 🐢 Slow and try "${targetZh}" again!`;
+              statusEl.textContent = `Heard "${best.text}" (${pct}%) — tap 🐌 0.5x and try "${targetZh}" again!`;
               recordAdaptiveResult({ zh: targetZh, jp: targetJp, en: targetEn }, false);
             }
           },
@@ -1150,11 +1205,12 @@
         saveState();
       }
     },
-    recordMiniGameWin: () => {
-      state.quests.miniWins += 1;
+    recordSetCompleted: () => {
+      state.quests.setsDone = (state.quests.setsDone || 0) + 1;
       saveState();
       updateHUD();
-    }
+    },
+    goToMap: () => switchView("map")
   });
 
   renderHongKongMap();

@@ -1,54 +1,84 @@
 // Tone Dojo (六聲道場) & Particle Vibe Lab (語氣助詞實驗室) Mini-Games
-// Connected to the Adaptive Spaced-Repetition Engine
+// Finite Sets (5 or 10 rounds), 0.75x & 0.5x Speeds, 100% Perfect Pronunciation Bonus
 
 const MiniGames = (() => {
   let toneMode = "listen"; // "listen" | "speak" | "adaptive" | "missing"
+  let toneSetSize = 5;
+  let toneRoundNum = 0;
+  let toneCorrectInSet = 0;
   let toneScore = 0;
   let toneCombo = 0;
   let currentToneRound = null;
+  let lastToneZh = "";
   let toneAnswered = false;
 
+  let particleOrder = [];
+  let particlePos = 0;
+  let particleCorrectInSet = 0;
   let particleScore = 0;
   let particleCombo = 0;
-  let particleIdx = 0;
   let particleAnswered = false;
 
   let helpers = null;
+
+  function shuffle(arr) {
+    const copy = [...arr];
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  }
 
   function init(appHelpers) {
     helpers = appHelpers;
 
     document.querySelectorAll("[data-tone-mode]").forEach(btn => {
+      btn.addEventListener("click", () => setToneMode(btn.dataset.toneMode));
+    });
+
+    document.querySelectorAll("[data-tone-set]").forEach(btn => {
       btn.addEventListener("click", () => {
-        setToneMode(btn.dataset.toneMode);
+        toneSetSize = parseInt(btn.dataset.toneSet, 10) || 5;
+        document.querySelectorAll("[data-tone-set]").forEach(b => {
+          b.classList.toggle("active-set", b === btn);
+        });
+        resetToneSet();
       });
     });
 
     document.getElementById("btn-tone-play").addEventListener("click", () => {
-      if (currentToneRound) CantoAudio.speak(currentToneRound.target.zh, 0.92);
+      if (currentToneRound) CantoAudio.speak(currentToneRound.target.zh, 0.95);
     });
-
     document.getElementById("btn-tone-slow").addEventListener("click", () => {
-      if (currentToneRound) CantoAudio.speak(currentToneRound.target.zh, 0.65);
+      if (currentToneRound) CantoAudio.speak(currentToneRound.target.zh, 0.75);
+    });
+    document.getElementById("btn-tone-ultraslow").addEventListener("click", () => {
+      if (currentToneRound) CantoAudio.speak(currentToneRound.target.zh, 0.5);
     });
 
     document.getElementById("btn-tone-mic").addEventListener("click", handleToneSpeak);
-    document.getElementById("btn-tone-next").addEventListener("click", nextToneRound);
+    document.getElementById("btn-tone-next").addEventListener("click", advanceToneRound);
 
+    // Particle Lab audio (1.0x, 0.75x, 0.5x)
     document.getElementById("btn-particle-listen").addEventListener("click", () => {
-      const sc = CANTONESE_DATA.particleScenarios[particleIdx];
-      CantoAudio.speak(sc.baseZh, 0.9);
+      const sc = getCurrentParticleScenario();
+      if (sc) CantoAudio.speak(particleAnswered ? sc.baseZh + sc.answer : sc.baseZh, 0.95);
+    });
+    document.getElementById("btn-particle-slow").addEventListener("click", () => {
+      const sc = getCurrentParticleScenario();
+      if (sc) CantoAudio.speak(particleAnswered ? sc.baseZh + sc.answer : sc.baseZh, 0.75);
+    });
+    document.getElementById("btn-particle-ultraslow").addEventListener("click", () => {
+      const sc = getCurrentParticleScenario();
+      if (sc) CantoAudio.speak(particleAnswered ? sc.baseZh + sc.answer : sc.baseZh, 0.5);
     });
 
-    document.getElementById("btn-particle-next").addEventListener("click", () => {
-      particleIdx = (particleIdx + 1) % CANTONESE_DATA.particleScenarios.length;
-      renderParticleRound();
-    });
-
+    document.getElementById("btn-particle-next").addEventListener("click", advanceParticleRound);
     document.getElementById("btn-particle-speak-result").addEventListener("click", handleParticleSpeak);
 
-    nextToneRound();
-    renderParticleRound();
+    resetToneSet();
+    resetParticleSet();
   }
 
   function setToneMode(mode) {
@@ -56,7 +86,7 @@ const MiniGames = (() => {
     document.querySelectorAll("[data-tone-mode]").forEach(b => {
       b.classList.toggle("active", b.dataset.toneMode === mode);
     });
-    nextToneRound();
+    resetToneSet();
   }
 
   function startMissingDrill() {
@@ -65,6 +95,63 @@ const MiniGames = (() => {
 
   function startAdaptiveDrill() {
     setToneMode("adaptive");
+  }
+
+  function resetToneSet() {
+    toneRoundNum = 1;
+    toneCorrectInSet = 0;
+    lastToneZh = "";
+    renderToneRound();
+  }
+
+  function advanceToneRound() {
+    if (toneRoundNum >= toneSetSize) {
+      showToneSetComplete();
+      return;
+    }
+    toneRoundNum += 1;
+    renderToneRound();
+  }
+
+  function showToneSetComplete() {
+    helpers.addXP(30);
+    helpers.recordSetCompleted();
+
+    const choicesEl = document.getElementById("tone-choices");
+    const feedbackEl = document.getElementById("tone-feedback");
+    const nextBtn = document.getElementById("btn-tone-next");
+    const micBtn = document.getElementById("btn-tone-mic");
+
+    feedbackEl.classList.add("hidden");
+    nextBtn.classList.add("hidden");
+    micBtn.classList.add("hidden");
+    document.getElementById("tone-target-display").textContent = "🎉 Set Complete!";
+    document.getElementById("tone-meaning-hint").textContent =
+      `You practiced ${toneSetSize} rounds (${toneCorrectInSet}/${toneSetSize} spot-on) and earned +30 Bonus XP!`;
+
+    choicesEl.innerHTML = `
+      <div class="set-complete-card" style="grid-column: 1 / -1;">
+        <h3>Great job! You practiced ${toneSetSize} rounds! 🎵</h3>
+        <p>Do you want to practice another set, or head back to explore Hong Kong?</p>
+        <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap;">
+          <button id="btn-tone-more-5" class="action-btn primary">Practice 5 More →</button>
+          <button id="btn-tone-more-10" class="action-btn secondary">Try 10-Round Set</button>
+          <button id="btn-tone-to-map" class="ghost-btn">🗺️ Back to HK Map</button>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("btn-tone-more-5").addEventListener("click", () => {
+      toneSetSize = 5;
+      document.querySelectorAll("[data-tone-set]").forEach(b => b.classList.toggle("active-set", b.dataset.toneSet === "5"));
+      resetToneSet();
+    });
+    document.getElementById("btn-tone-more-10").addEventListener("click", () => {
+      toneSetSize = 10;
+      document.querySelectorAll("[data-tone-set]").forEach(b => b.classList.toggle("active-set", b.dataset.toneSet === "10"));
+      resetToneSet();
+    });
+    document.getElementById("btn-tone-to-map").addEventListener("click", () => helpers.goToMap());
   }
 
   function toneContourText(t) {
@@ -83,18 +170,12 @@ const MiniGames = (() => {
     if (toneMode === "adaptive") {
       const queue = helpers.getAdaptiveQueue();
       if (queue.length > 0) {
-        const pick = queue[0];
+        const pick = queue.find(q => q.zh !== lastToneZh) || queue[0];
         const m = (pick.jp || "").match(/[1-6]/);
         const toneNum = m ? parseInt(m[0], 10) : 1;
         return {
           familyLabel: `🎯 Adaptive Review (${pick.reason})`,
-          target: {
-            zh: pick.zh,
-            jp: pick.jp,
-            en: pick.en,
-            tone: toneNum,
-            contour: toneContourText(toneNum)
-          },
+          target: { zh: pick.zh, jp: pick.jp, en: pick.en, tone: toneNum, contour: toneContourText(toneNum) },
           choices: [],
           isSpeakRound: true,
           isAdaptive: true
@@ -105,18 +186,14 @@ const MiniGames = (() => {
     if (toneMode === "missing") {
       const missing = helpers.getMissingBasics();
       if (missing.length > 0) {
-        const pick = missing[Math.floor(Math.random() * missing.length)];
+        const candidates = missing.filter(x => x.zh !== lastToneZh);
+        const pool = candidates.length ? candidates : missing;
+        const pick = pool[Math.floor(Math.random() * pool.length)];
         const m = (pick.jp || "").match(/[1-6]/);
         const toneNum = m ? parseInt(m[0], 10) : 1;
         return {
           familyLabel: "From Your Missing Basics Notebook 📓",
-          target: {
-            zh: pick.zh,
-            jp: pick.jp,
-            en: pick.en,
-            tone: toneNum,
-            contour: toneContourText(toneNum)
-          },
+          target: { zh: pick.zh, jp: pick.jp, en: pick.en, tone: toneNum, contour: toneContourText(toneNum) },
           choices: [],
           isSpeakRound: true,
           isMissingSpeak: true
@@ -124,8 +201,14 @@ const MiniGames = (() => {
       }
     }
 
-    const family = CANTONESE_DATA.toneFamilies[Math.floor(Math.random() * CANTONESE_DATA.toneFamilies.length)];
-    const target = family.items[Math.floor(Math.random() * family.items.length)];
+    // Avoid repeating the exact same target back-to-back
+    let family, target;
+    for (let tries = 0; tries < 6; tries++) {
+      family = CANTONESE_DATA.toneFamilies[Math.floor(Math.random() * CANTONESE_DATA.toneFamilies.length)];
+      target = family.items[Math.floor(Math.random() * family.items.length)];
+      if (target.zh !== lastToneZh) break;
+    }
+
     return {
       familyLabel: family.family,
       target,
@@ -134,9 +217,12 @@ const MiniGames = (() => {
     };
   }
 
-  function nextToneRound() {
+  function renderToneRound() {
     toneAnswered = false;
     currentToneRound = buildToneRound();
+    lastToneZh = currentToneRound.target.zh;
+
+    document.getElementById("tone-round-label").textContent = `${toneRoundNum} / ${toneSetSize}`;
 
     const familyEl = document.getElementById("tone-family-label");
     const targetEl = document.getElementById("tone-target-display");
@@ -149,14 +235,15 @@ const MiniGames = (() => {
 
     feedbackEl.classList.add("hidden");
     nextBtn.classList.add("hidden");
+    nextBtn.textContent = toneRoundNum >= toneSetSize ? "Finish Set 🎉" : "Next Round →";
     choicesEl.innerHTML = "";
 
     familyEl.textContent = currentToneRound.familyLabel;
 
     if (!currentToneRound.isSpeakRound) {
       targetEl.textContent = "👂 Listen & Match";
-      hintEl.textContent = "Play the Cantonese audio, then pick the matching tone & character!";
-      contourEl.textContent = "Pitch hint unlocks after you answer (or listen slow to hear the glide)";
+      hintEl.textContent = "Play the Cantonese audio (1.0x, 0.75x, or 0.5x), then pick the matching tone!";
+      contourEl.textContent = "Pitch hint unlocks after you answer";
       micBtn.classList.add("hidden");
 
       currentToneRound.choices.forEach(item => {
@@ -184,7 +271,7 @@ const MiniGames = (() => {
         <div class="choice-sub">Tap if you practiced out loud without mic</div>
       `;
       selfBtn.addEventListener("click", () => {
-        finishToneSpeakSuccess("Great self-practice! Scheduled for spaced review.");
+        finishToneSpeakSuccess("Great self-practice! (+15 XP)", 15);
       });
       choicesEl.appendChild(selfBtn);
     }
@@ -205,16 +292,16 @@ const MiniGames = (() => {
       cardEl.classList.add("correct");
       toneScore += 10;
       toneCombo += 1;
+      toneCorrectInSet += 1;
       feedbackEl.className = "mg-feedback good";
-      feedbackEl.innerHTML = `<strong>Spot on!</strong> ${currentToneRound.target.zh} (${helpers.formatJyutping(currentToneRound.target.jp)}) = "${currentToneRound.target.en}".`;
+      feedbackEl.innerHTML = `<strong>Spot on!</strong> ${currentToneRound.target.zh} (${helpers.formatJyutping(currentToneRound.target.jp)}) = "${currentToneRound.target.en}". (+10 XP)`;
       helpers.addXP(10);
-      helpers.recordMiniGameWin();
       helpers.recordAdaptiveResult(currentToneRound.target, true);
     } else {
       cardEl.classList.add("wrong");
       toneCombo = 0;
       feedbackEl.className = "mg-feedback bad";
-      feedbackEl.innerHTML = `<strong>Saved to your Adaptive Review!</strong> That was <strong>${currentToneRound.target.zh}</strong> (${helpers.formatJyutping(currentToneRound.target.jp)} · ${currentToneRound.target.en}).`;
+      feedbackEl.innerHTML = `<strong>Saved to Adaptive Review!</strong> That was <strong>${currentToneRound.target.zh}</strong> (${helpers.formatJyutping(currentToneRound.target.jp)} · ${currentToneRound.target.en}). Try 🐌 0.5x to hear the pitch!`;
       helpers.recordAdaptiveResult(currentToneRound.target, false);
     }
 
@@ -245,12 +332,15 @@ const MiniGames = (() => {
           return s > top.score ? { text: tr, score: s } : top;
         }, { text: transcripts[0] || "", score: 0 });
 
-        if (best.score >= 0.5) {
-          finishToneSpeakSuccess(`Heard "${best.text}" — awesome Cantonese tone!`);
+        const pct = Math.round(best.score * 100);
+        if (best.score >= 0.95) {
+          finishToneSpeakSuccess(`<span class="perfect-badge">🌟 100% PERFECT!</span> Heard "${best.text}" (+30 XP Perfect Bonus!)`, 30);
+        } else if (best.score >= 0.5) {
+          finishToneSpeakSuccess(`✨ ${pct}% Match! Heard "${best.text}" (+15 XP)`, 15);
         } else {
           helpers.recordAdaptiveResult(currentToneRound.target, false);
           feedbackEl.className = "mg-feedback bad";
-          feedbackEl.innerHTML = `Heard <strong>"${best.text}"</strong>. Listen slow once and try the pitch contour: ${currentToneRound.target.contour}`;
+          feedbackEl.innerHTML = `Heard <strong>"${best.text}"</strong> (${pct}%). Try 🐌 0.5x and match: ${currentToneRound.target.contour}`;
           feedbackEl.classList.remove("hidden");
         }
       },
@@ -266,9 +356,10 @@ const MiniGames = (() => {
     });
   }
 
-  function finishToneSpeakSuccess(msg) {
-    toneScore += 15;
+  function finishToneSpeakSuccess(htmlMsg, xpReward) {
+    toneScore += xpReward;
     toneCombo += 1;
+    toneCorrectInSet += 1;
     document.getElementById("tone-score").textContent = toneScore;
     document.getElementById("tone-combo").textContent = toneCombo;
 
@@ -276,21 +367,72 @@ const MiniGames = (() => {
       helpers.markBasicPracticed(currentToneRound.target.zh);
     }
     helpers.recordAdaptiveResult(currentToneRound.target, true);
-    helpers.addXP(15);
-    helpers.recordMiniGameWin();
+    helpers.addXP(xpReward);
 
     const feedbackEl = document.getElementById("tone-feedback");
     feedbackEl.className = "mg-feedback good";
-    feedbackEl.textContent = msg + " (+15 XP)";
+    feedbackEl.innerHTML = htmlMsg;
     feedbackEl.classList.remove("hidden");
     document.getElementById("btn-tone-next").classList.remove("hidden");
   }
 
-  // --- PARTICLE VIBE LAB ---
+  // --- PARTICLE VIBE LAB (FINITE SHUFFLED SET) ---
+  function resetParticleSet() {
+    particleOrder = shuffle(CANTONESE_DATA.particleScenarios.map((_, i) => i));
+    particlePos = 0;
+    particleCorrectInSet = 0;
+    renderParticleRound();
+  }
+
+  function getCurrentParticleScenario() {
+    const idx = particleOrder[particlePos];
+    return CANTONESE_DATA.particleScenarios[idx];
+  }
+
+  function advanceParticleRound() {
+    if (particlePos + 1 >= particleOrder.length) {
+      showParticleSetComplete();
+      return;
+    }
+    particlePos += 1;
+    renderParticleRound();
+  }
+
+  function showParticleSetComplete() {
+    helpers.addXP(30);
+    helpers.recordSetCompleted();
+
+    const total = particleOrder.length;
+    const choicesEl = document.getElementById("particle-choices");
+    const feedbackEl = document.getElementById("particle-feedback");
+    const nextBtn = document.getElementById("btn-particle-next");
+    const speakBtn = document.getElementById("btn-particle-speak-result");
+
+    feedbackEl.classList.add("hidden");
+    nextBtn.classList.add("hidden");
+    speakBtn.classList.add("hidden");
+
+    choicesEl.innerHTML = `
+      <div class="set-complete-card" style="grid-column: 1 / -1;">
+        <h3>🎉 Particle Set Complete! (${particleCorrectInSet}/${total} spot-on)</h3>
+        <p>You practiced all ${total} Cantonese sentence-final particles and earned +30 Bonus XP! Want to shuffle and practice again?</p>
+        <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap;">
+          <button id="btn-part-again" class="action-btn primary">Practice Another Set →</button>
+          <button id="btn-part-to-map" class="ghost-btn">🗺️ Back to HK Map</button>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("btn-part-again").addEventListener("click", resetParticleSet);
+    document.getElementById("btn-part-to-map").addEventListener("click", () => helpers.goToMap());
+  }
+
   function renderParticleRound() {
     particleAnswered = false;
-    const sc = CANTONESE_DATA.particleScenarios[particleIdx];
+    const sc = getCurrentParticleScenario();
+    const total = particleOrder.length;
 
+    document.getElementById("particle-round-label").textContent = `${particlePos + 1} / ${total}`;
     document.getElementById("particle-vibe-tag").textContent = "🎯 Goal Vibe: " + sc.vibe;
     document.getElementById("particle-situation").textContent = sc.situation;
     document.getElementById("particle-sentence-zh").textContent = sc.baseZh + " [ ___ ]";
@@ -305,6 +447,7 @@ const MiniGames = (() => {
     choicesEl.innerHTML = "";
     feedbackEl.classList.add("hidden");
     nextBtn.classList.add("hidden");
+    nextBtn.textContent = particlePos + 1 >= total ? "Finish Set 🎉" : "Next Scenario →";
     speakBtn.classList.add("hidden");
 
     sc.choices.forEach(ch => {
@@ -332,7 +475,7 @@ const MiniGames = (() => {
     document.getElementById("particle-sentence-jp").innerHTML =
       helpers.formatJyutping(sc.baseJp + " " + (answerChoice ? answerChoice.jp : ""));
 
-    CantoAudio.speak(fullZh, 0.9);
+    CantoAudio.speak(fullZh, 0.92);
 
     const adaptiveItem = {
       zh: fullZh,
@@ -345,10 +488,10 @@ const MiniGames = (() => {
       btnEl.classList.add("correct");
       particleScore += 15;
       particleCombo += 1;
+      particleCorrectInSet += 1;
       feedbackEl.className = "mg-feedback good";
       feedbackEl.innerHTML = `<strong>Natural Cantonese!</strong> ${sc.explanation} (+15 XP)`;
       helpers.addXP(15);
-      helpers.recordMiniGameWin();
       helpers.recordAdaptiveResult(adaptiveItem, true);
     } else {
       btnEl.classList.add("wrong");
@@ -366,7 +509,7 @@ const MiniGames = (() => {
   }
 
   function handleParticleSpeak() {
-    const sc = CANTONESE_DATA.particleScenarios[particleIdx];
+    const sc = getCurrentParticleScenario();
     const fullZh = sc.baseZh + sc.answer;
     const btn = document.getElementById("btn-particle-speak-result");
     const feedbackEl = document.getElementById("particle-feedback");
@@ -382,13 +525,18 @@ const MiniGames = (() => {
       },
       onResult: (transcripts) => {
         const bestScore = Math.max(...transcripts.map(t => CantoAudio.scorePronunciation(fullZh, t)));
-        if (bestScore >= 0.45) {
+        const pct = Math.round(bestScore * 100);
+        if (bestScore >= 0.95) {
           feedbackEl.className = "mg-feedback good";
-          feedbackEl.innerHTML = `🎉 Great pronunciation! Heard "${transcripts[0]}". (+10 Bonus XP)`;
-          helpers.addXP(10);
+          feedbackEl.innerHTML = `<span class="perfect-badge">🌟 100% PERFECT!</span> Heard "${transcripts[0]}". (+25 Perfect Bonus XP!)`;
+          helpers.addXP(25);
+        } else if (bestScore >= 0.45) {
+          feedbackEl.className = "mg-feedback good";
+          feedbackEl.innerHTML = `✨ ${pct}% Match! Heard "${transcripts[0]}". (+12 Bonus XP)`;
+          helpers.addXP(12);
         } else {
           feedbackEl.className = "mg-feedback bad";
-          feedbackEl.innerHTML = `Heard "${transcripts[0]}". Try stretching the final particle <strong>${sc.answer}</strong> smoothly!`;
+          feedbackEl.innerHTML = `Heard "${transcripts[0]}" (${pct}%). Try 🐌 0.5x and stretch the final particle <strong>${sc.answer}</strong> smoothly!`;
         }
       },
       onError: (msg) => {

@@ -1589,3 +1589,51 @@ body.hide-english .en-text {
   color: var(--jade-dark);
   border-color: #b7dfd0;
 }
+
+/* Set Size Toggle & Completion Card */
+.set-size-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  margin-left: auto;
+}
+
+.mini-audio-btn.active-set {
+  background: var(--jade);
+  color: #fff;
+  border-color: var(--jade);
+}
+
+.set-complete-card {
+  background: var(--jade-soft);
+  border: 2px solid #9fd4be;
+  border-radius: 16px;
+  padding: 24px 20px;
+  text-align: center;
+}
+
+.set-complete-card h3 {
+  margin: 0 0 8px;
+  font-size: 1.35rem;
+  color: var(--jade-dark);
+}
+
+.set-complete-card p {
+  margin: 0 0 16px;
+  color: var(--ink);
+  font-size: 0.95rem;
+}
+
+.perfect-badge {
+  display: inline-block;
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  color: #fff;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  margin-right: 6px;
+}
