@@ -73,6 +73,7 @@
       <button class="nav-tab" data-view="dialogue">💬 Conversation</button>
       <button class="nav-tab" data-view="tones">🎵 Tone Dojo (六聲)</button>
       <button class="nav-tab" data-view="particles">✨ Particle Lab (語氣詞)</button>
+      <button class="nav-tab" data-view="jyutping">📖 Jyutping Chart (粵拼)</button>
       <button class="nav-tab" data-view="notebook">
         📓 Missing Basics <span id="notebook-badge" class="badge">0</span>
       </button>
@@ -350,7 +351,29 @@
         </div>
       </section>
 
-      <!-- VIEW 5: MISSING BASICS NOTEBOOK -->
+      <!-- VIEW 5: INTERACTIVE JYUTPING SOUND CHART -->
+      <section id="view-jyutping" class="view">
+        <div class="minigame-card">
+          <div class="mg-header">
+            <div>
+              <h2>📖 粵拼發音表 · Comprehensive Jyutping Sound Chart</h2>
+              <p>Cross-check every Cantonese tone, initial, vowel, diphthong (ou, au, aau, eoi...), nasal &amp; stopped ending. Tap any word to hear it, mimic it, or save to Missing Basics!</p>
+            </div>
+          </div>
+
+          <div class="mg-mode-bar" id="jyutping-cat-bar">
+            <button class="mode-btn active" data-jp-cat="tones">🎵 6 Tones</button>
+            <button class="mode-btn" data-jp-cat="initials">🔤 19 Initials</button>
+            <button class="mode-btn" data-jp-cat="vowels">🗣️ Vowels &amp; Diphthongs (ou, au...)</button>
+            <button class="mode-btn" data-jp-cat="nasals">👃 Nasals (-m/-n/-ng)</button>
+            <button class="mode-btn" data-jp-cat="checked">✋ Stopped (-p/-t/-k)</button>
+          </div>
+
+          <div id="jyutping-grid" class="jyutping-grid"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 6: MISSING BASICS NOTEBOOK -->
       <section id="view-notebook" class="view">
         <div class="notebook-header">
           <div>
@@ -427,6 +450,7 @@
   </div>
 
   <script src="data.js"></script>
+  <script src="jyutping.js"></script>
   <script src="audio.js"></script>
   <script src="minigames.js"></script>
   <script src="game.js"></script>

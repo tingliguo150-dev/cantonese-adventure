@@ -1484,3 +1484,108 @@ body.hide-english .en-text {
     height: 340px !important;
   }
 }
+
+/* Comprehensive Jyutping Sound Chart */
+.jyutping-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 14px;
+}
+
+.jp-sound-card {
+  background: var(--surface-warm);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.jp-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.jp-code-badge {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--jade-dark);
+  background: var(--jade-soft);
+  padding: 3px 11px;
+  border-radius: 10px;
+  border: 1px solid #b7dfd0;
+}
+
+.jp-contour {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.jp-tip {
+  font-size: 0.84rem;
+  color: var(--ink);
+  line-height: 1.4;
+  margin: 0;
+}
+
+.jp-word-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.jp-word-row {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.jp-word-main {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.jp-word-zh {
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.jp-word-jp {
+  font-size: 0.86rem;
+}
+
+.jp-word-en {
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+.jp-word-btns {
+  display: flex;
+  gap: 5px;
+}
+
+.jp-mic-status {
+  font-size: 0.8rem;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.jp-mic-status.good {
+  background: var(--jade-soft);
+  color: var(--jade-dark);
+  border-color: #b7dfd0;
+}

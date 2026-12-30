@@ -57,6 +57,7 @@
 
   let state = loadState();
   let selectedDistrictId = null; // null = show all
+  let activeJpCat = "tones";
   let activeLocation = null;
   let currentNodeId = null;
   let selectedReply = null;
@@ -272,6 +273,7 @@
     if (tab) tab.classList.add("active");
 
     if (viewName === "notebook") renderNotebook();
+    if (viewName === "jyutping") renderJyutpingChart(activeJpCat);
     if (viewName === "map") {
       renderHongKongMap();
       renderLocations();
@@ -1019,6 +1021,119 @@
     } catch {
       showToast("Couldn't read that progress text—make sure you pasted the full export!");
     }
+  });
+
+  // --- COMPREHENSIVE JYUTPING SOUND CHART ---
+  function renderJyutpingChart(cat) {
+    activeJpCat = cat || "tones";
+    const grid = document.getElementById("jyutping-grid");
+    if (!grid || typeof JYUTPING_CHART === "undefined") return;
+
+    const items = JYUTPING_CHART[activeJpCat] || [];
+    grid.innerHTML = items
+      .map((entry, idx) => `
+        <div class="jp-sound-card" data-jp-card="${idx}">
+          <div class="jp-card-head">
+            <span class="jp-code-badge">${escapeHtml(entry.code)}</span>
+            ${entry.contour ? `<span class="jp-contour">${escapeHtml(entry.contour)}</span>` : ""}
+          </div>
+          <p class="jp-tip">${escapeHtml(entry.tip)}</p>
+          <div class="jp-word-list">
+            ${entry.words
+              .map(w => `
+                <div class="jp-word-row">
+                  <div class="jp-word-main">
+                    <span class="jp-word-zh">${escapeHtml(w.zh)}</span>
+                    <span class="jp-word-jp">${formatJyutping(w.jp)}</span>
+                    <span class="jp-word-en en-text">${escapeHtml(w.en)}</span>
+                  </div>
+                  <div class="jp-word-btns">
+                    <button class="mini-audio-btn" data-jpsay="${escapeHtml(w.zh)}" data-rate="0.92" title="Listen">🔊</button>
+                    <button class="mini-audio-btn" data-jpsay="${escapeHtml(w.zh)}" data-rate="0.65" title="Slow">🐢</button>
+                    <button class="mini-audio-btn" data-jpmic="${escapeHtml(w.zh)}" data-jpjp="${escapeHtml(w.jp)}" data-jpen="${escapeHtml(w.en)}" title="Practice speaking">🎤</button>
+                    <button class="mini-audio-btn" data-jpcatch="${escapeHtml(w.zh)}" data-jpjp="${escapeHtml(w.jp)}" data-jpen="${escapeHtml(w.en)}" data-jpcode="${escapeHtml(entry.code)}" title="Save to Missing Basics">📌</button>
+                  </div>
+                </div>
+              `)
+              .join("")}
+          </div>
+          <div class="jp-mic-status hidden"></div>
+        </div>
+      `)
+      .join("");
+
+    grid.querySelectorAll("[data-jpsay]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        CantoAudio.speak(btn.dataset.jpsay, parseFloat(btn.dataset.rate));
+      });
+    });
+
+    grid.querySelectorAll("[data-jpcatch]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        catchBasic({
+          zh: btn.dataset.jpcatch,
+          jp: btn.dataset.jpjp,
+          en: btn.dataset.jpen,
+          type: `Jyutping: ${btn.dataset.jpcode}`,
+          note: `From Jyutping Sound Chart (${btn.dataset.jpcode})`
+        });
+      });
+    });
+
+    grid.querySelectorAll("[data-jpmic]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const card = btn.closest(".jp-sound-card");
+        const statusEl = card.querySelector(".jp-mic-status");
+        const targetZh = btn.dataset.jpmic;
+        const targetJp = btn.dataset.jpjp;
+        const targetEn = btn.dataset.jpen;
+
+        CantoAudio.listenCantonese({
+          onStart: () => {
+            btn.textContent = "⏹️";
+            statusEl.className = "jp-mic-status";
+            statusEl.textContent = `🎙️ Say "${targetZh}" (${targetJp})...`;
+            statusEl.classList.remove("hidden");
+          },
+          onInterim: (liveText) => {
+            statusEl.textContent = `🎙️ Hearing: "${liveText}"...`;
+          },
+          onResult: (transcripts) => {
+            const best = transcripts.reduce((top, tr) => {
+              const s = CantoAudio.scorePronunciation(targetZh, tr);
+              return s > top.score ? { text: tr, score: s } : top;
+            }, { text: transcripts[0] || "", score: 0 });
+
+            if (best.score >= 0.45) {
+              statusEl.className = "jp-mic-status good";
+              statusEl.textContent = `🎉 Nice! Heard "${best.text}" (+5 XP)`;
+              addXP(5);
+              recordAdaptiveResult({ zh: targetZh, jp: targetJp, en: targetEn }, true);
+            } else {
+              statusEl.className = "jp-mic-status";
+              statusEl.textContent = `Heard "${best.text}" — tap 🐢 Slow and try "${targetZh}" again!`;
+              recordAdaptiveResult({ zh: targetZh, jp: targetJp, en: targetEn }, false);
+            }
+          },
+          onError: (msg) => {
+            statusEl.className = "jp-mic-status";
+            statusEl.textContent = msg;
+            statusEl.classList.remove("hidden");
+          },
+          onEnd: () => {
+            btn.textContent = "🎤";
+          }
+        });
+      });
+    });
+  }
+
+  document.querySelectorAll("[data-jp-cat]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-jp-cat]").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderJyutpingChart(btn.dataset.jpCat);
+    });
   });
 
   MiniGames.init({
