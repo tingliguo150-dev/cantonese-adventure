@@ -334,14 +334,15 @@ const MiniGames = (() => {
 
         const pct = Math.round(best.score * 100);
         const cmpBtn = helpers.compareBtnHtml(currentToneRound.target.zh, currentToneRound.target.jp, best.text);
+        const voiceBtn = helpers.myVoiceBtnHtml();
         if (best.score >= 0.95) {
-          finishToneSpeakSuccess(`<span class="perfect-badge">🌟 100% PERFECT!</span> Heard "${best.text}" (+30 XP Perfect Bonus!) ${cmpBtn}`, 30);
+          finishToneSpeakSuccess(`<span class="perfect-badge">🌟 100% PERFECT!</span> Heard "${best.text}" (+30 XP Perfect Bonus!) ${voiceBtn} ${cmpBtn}`, 30);
         } else if (best.score >= 0.5) {
-          finishToneSpeakSuccess(`✨ ${pct}% Match! Heard "${best.text}" (+15 XP) ${cmpBtn}`, 15);
+          finishToneSpeakSuccess(`✨ ${pct}% Match! Heard "${best.text}" (+15 XP) ${voiceBtn} ${cmpBtn}`, 15);
         } else {
           helpers.recordAdaptiveResult(currentToneRound.target, false);
           feedbackEl.className = "mg-feedback bad";
-          feedbackEl.innerHTML = `Heard <strong>"${best.text}"</strong> (${pct}%) ${cmpBtn}. Try 🐌 0.5x and match: ${currentToneRound.target.contour}`;
+          feedbackEl.innerHTML = `Heard <strong>"${best.text}"</strong> (${pct}%) ${voiceBtn} ${cmpBtn}. Try 🐌 0.5x and match: ${currentToneRound.target.contour}`;
           feedbackEl.classList.remove("hidden");
         }
       },
@@ -527,17 +528,18 @@ const MiniGames = (() => {
       onResult: (transcripts) => {
         const bestScore = Math.max(...transcripts.map(t => CantoAudio.scorePronunciation(fullZh, t)));
         const pct = Math.round(bestScore * 100);
+        const voiceBtn = helpers.myVoiceBtnHtml();
         if (bestScore >= 0.95) {
           feedbackEl.className = "mg-feedback good";
-          feedbackEl.innerHTML = `<span class="perfect-badge">🌟 100% PERFECT!</span> Heard "${transcripts[0]}". (+25 Perfect Bonus XP!)`;
+          feedbackEl.innerHTML = `<span class="perfect-badge">🌟 100% PERFECT!</span> Heard "${transcripts[0]}". (+25 Perfect Bonus XP!) ${voiceBtn}`;
           helpers.addXP(25);
         } else if (bestScore >= 0.45) {
           feedbackEl.className = "mg-feedback good";
-          feedbackEl.innerHTML = `✨ ${pct}% Match! Heard "${transcripts[0]}". (+12 Bonus XP)`;
+          feedbackEl.innerHTML = `✨ ${pct}% Match! Heard "${transcripts[0]}". (+12 Bonus XP) ${voiceBtn}`;
           helpers.addXP(12);
         } else {
           feedbackEl.className = "mg-feedback bad";
-          feedbackEl.innerHTML = `Heard "${transcripts[0]}" (${pct}%). Try 🐌 0.5x and stretch the final particle <strong>${sc.answer}</strong> smoothly!`;
+          feedbackEl.innerHTML = `Heard "${transcripts[0]}" (${pct}%) ${voiceBtn}. Try 🐌 0.5x and stretch the final particle <strong>${sc.answer}</strong> smoothly!`;
         }
       },
       onError: (msg) => {

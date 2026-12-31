@@ -1699,3 +1699,24 @@ body.hide-english .en-text {
 .cmp-trigger-btn:hover {
   background: #fbe6b9;
 }
+
+/* Hear My Voice Playback Button */
+.my-voice-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 6px;
+  border: 1px solid #3b82f6;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.my-voice-btn:hover {
+  background: #dbeafe;
+}

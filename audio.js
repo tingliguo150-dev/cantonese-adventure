@@ -5,6 +5,85 @@ const CantoAudio = (() => {
   let cachedVoice = null;
   let audioUnlocked = false;
   let activeRecognition = null;
+  let mediaRecorder = null;
+  let mediaStream = null;
+  let recordedChunks = [];
+  let lastRecordingUrl = null;
+  let lastAudioEl = null;
+
+  function pickRecorderMimeType() {
+    if (typeof MediaRecorder === "undefined" || !MediaRecorder.isTypeSupported) return "";
+    const candidates = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg"];
+    return candidates.find(t => MediaRecorder.isTypeSupported(t)) || "";
+  }
+
+  async function startVoiceCapture() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
+      return;
+    }
+    try {
+      stopVoiceCapture(false);
+      mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      recordedChunks = [];
+      const mimeType = pickRecorderMimeType();
+      mediaRecorder = mimeType ? new MediaRecorder(mediaStream, { mimeType }) : new MediaRecorder(mediaStream);
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+      };
+      mediaRecorder.onstop = () => {
+        if (recordedChunks.length > 0) {
+          if (lastRecordingUrl) URL.revokeObjectURL(lastRecordingUrl);
+          const blob = new Blob(recordedChunks, { type: mediaRecorder?.mimeType || "audio/webm" });
+          lastRecordingUrl = URL.createObjectURL(blob);
+        }
+        if (mediaStream) {
+          mediaStream.getTracks().forEach(t => t.stop());
+          mediaStream = null;
+        }
+      };
+      mediaRecorder.start();
+    } catch {
+      // Never break SpeechRecognition if simultaneous MediaRecorder isn't available
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(t => t.stop());
+        mediaStream = null;
+      }
+      mediaRecorder = null;
+    }
+  }
+
+  function stopVoiceCapture(keepBlob = true) {
+    if (!keepBlob) recordedChunks = [];
+    if (mediaRecorder && mediaRecorder.state !== "inactive") {
+      try {
+        mediaRecorder.stop();
+      } catch {
+        // ignore
+      }
+    } else if (mediaStream) {
+      mediaStream.getTracks().forEach(t => t.stop());
+      mediaStream = null;
+    }
+  }
+
+  function hasMyVoice() {
+    return Boolean(lastRecordingUrl);
+  }
+
+  function playMyVoice() {
+    if (!lastRecordingUrl) return false;
+    try {
+      if (lastAudioEl) {
+        lastAudioEl.pause();
+        lastAudioEl.currentTime = 0;
+      }
+      lastAudioEl = new Audio(lastRecordingUrl);
+      lastAudioEl.play();
+      return true;
+    } catch {
+      return false;
+    }
+  }
 
   // Common Cantonese character -> Jyutping lookup (for homophone detection & Compare modal)
   const CHAR_JP = {
@@ -296,6 +375,7 @@ const CantoAudio = (() => {
 
     recognition.onstart = () => {
       activeRecognition = recognition;
+      startVoiceCapture();
       if (onStart) onStart();
     };
 
@@ -331,12 +411,16 @@ const CantoAudio = (() => {
 
     recognition.onend = () => {
       activeRecognition = null;
-      if (finalTranscripts.length > 0) {
-        if (onResult) onResult(finalTranscripts);
-      } else if (lastInterim) {
-        if (onResult) onResult([lastInterim]);
-      }
-      if (onEnd) onEnd();
+      stopVoiceCapture(true);
+      // Small delay so MediaRecorder onstop finishes building the audio blob before UI renders
+      setTimeout(() => {
+        if (finalTranscripts.length > 0) {
+          if (onResult) onResult(finalTranscripts);
+        } else if (lastInterim) {
+          if (onResult) onResult([lastInterim]);
+        }
+        if (onEnd) onEnd();
+      }, 120);
     };
 
     try {
@@ -356,6 +440,8 @@ const CantoAudio = (() => {
     isListening,
     scorePronunciation,
     compareCantonese,
-    getCharJyutping
+    getCharJyutping,
+    hasMyVoice,
+    playMyVoice
   };
 })();
