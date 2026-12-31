@@ -488,12 +488,12 @@
     <!-- Side-by-Side Pronunciation Compare Modal -->
     <div id="compare-modal" class="modal hidden" role="dialog" aria-modal="true">
       <div class="modal-backdrop"></div>
-      <div class="modal-card" style="max-width: 500px;">
+      <div class="modal-card" style="max-width: 580px; max-height: 88vh; overflow-y: auto;">
         <button id="compare-modal-close" class="modal-close" aria-label="Close">✕</button>
         <h3>❓ Compare Pronunciation</h3>
         <div class="compare-grid">
           <div class="compare-box">
-            <span class="compare-label">Target Word</span>
+            <span class="compare-label">Target</span>
             <div id="cmp-target-zh" class="cmp-zh">史</div>
             <div id="cmp-target-jp" class="cmp-jp">si2</div>
             <div class="cmp-btns">
@@ -511,7 +511,8 @@
             </div>
           </div>
         </div>
-        <div id="cmp-explanation" class="modal-note" style="margin-top: 12px; margin-bottom: 0;"></div>
+        <div id="cmp-explanation" class="modal-note" style="margin-top: 12px; margin-bottom: 10px;"></div>
+        <div id="cmp-diffs-list" class="cmp-diffs-list"></div>
       </div>
     </div>
 

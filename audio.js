@@ -132,7 +132,42 @@ const CantoAudio = (() => {
     "少": "siu2", "小": "siu2", "燒": "siu1", "消": "siu1", "笑": "siu3",
     "要": "jiu3", "腰": "jiu1", "搖": "jiu4",
     "錢": "cin2", "前": "cin4", "千": "cin1", "淺": "cin2",
-    "平": "peng4", "瓶": "ping4", "靚": "leng3", "正": "zeng3", "淨": "zeng6",
+    "平": "peng4", "瓶": "ping4", "朋": "pang4", "靚": "leng3", "正": "zeng3", "淨": "zeng6",
+    "又": "jau6", "友": "jau5", "有": "jau5", "右": "jau6", "油": "jau4", "遊": "jau4", "由": "jau4",
+    "梗": "gang2", "舒": "syu1", "吹": "ceoi1", "風": "fung1", "豐": "fung1", "封": "fung1",
+    "嗎": "maa3", "媽": "maa1", "馬": "maa5", "碼": "maa5", "麻": "maa4",
+    "個": "go3", "哥": "go1", "歌": "go1", "啲": "di1", "的": "dik1",
+    "過": "gwo3", "果": "gwo2", "路": "lou6", "老": "lou5", "站": "zaam6",
+    "大": "daai6", "代": "doi6", "佛": "fat6", "鮮": "sin1", "先": "sin1", "線": "sin3",
+    "話": "waa2", "華": "waa4", "畫": "waa2", "花": "faa1",
+    "呢": "ni1", "邊": "bin1", "便": "bin6", "就": "zau6", "走": "zau2", "酒": "zau2",
+    "夠": "gau3", "九": "gau2", "舊": "gau6", "狗": "gau2",
+    "晒": "saai3", "細": "sai3", "使": "sai2", "洗": "sai2", "西": "sai1",
+    "叫": "giu3", "橋": "kiu4", "飽": "baau2", "包": "baau1", "跑": "paau2",
+    "慢": "maan6", "萬": "maan6", "晚": "maan5", "賣": "maai6",
+    "奶": "naai5", "拉": "laai1", "來": "loi4", "嚟": "lai4", "麗": "lai6",
+    "甜": "tim4", "添": "tim1", "點": "dim2", "店": "dim3", "掂": "dim6",
+    "乜": "mat1", "密": "mat6", "物": "mat6", "無": "mou4", "冇": "mou5", "舞": "mou5",
+    "題": "tai4", "睇": "tai2", "體": "tai2", "替": "tai3",
+    "練": "lin6", "年": "nin4", "廿": "jaa6", "分": "fan1", "粉": "fan2", "份": "fan6",
+    "仲": "zung6", "種": "zung2", "基": "gei1", "機": "gei1", "幾": "gei2", "礎": "co2",
+    "繼": "gai3", "續": "zuk6", "加": "gaa1", "家": "gaa1", "價": "gaa3",
+    "收": "sau1", "手": "sau2", "受": "sau6", "首": "sau2",
+    "芒": "mong1", "忙": "mong4", "望": "mong6", "貨": "fo3", "火": "fo2", "科": "fo1",
+    "成": "sing4", "城": "sing4", "星": "sing1", "聲": "sing1", "醒": "sing2",
+    "搵": "wan2", "雲": "wan4", "溫": "wan1", "緊": "gan2", "近": "kan5", "跟": "gan1",
+    "前": "cin4", "面": "min6", "麵": "min6", "左": "zo2", "咗": "zo2", "坐": "co5",
+    "歡": "fun1", "迎": "jing4", "光": "gwong1", "臨": "lam4", "隨": "ceoi4",
+    "用": "jung6", "容": "jung4", "俾": "bei2", "比": "bei2", "畀": "bei2",
+    "景": "ging2", "警": "ging2", "搭": "daap3", "答": "daap3", "天": "tin1", "輪": "leon4",
+    "吹": "ceoi1", "取": "ceoi2", "趣": "ceoi3", "去": "heoi3", "許": "heoi2",
+    "拜": "baai3", "擺": "baai2", "排": "paai4", "牌": "paai4",
+    "企": "kei5", "其": "kei4", "期": "kei4", "奇": "kei4",
+    "旅": "leoi5", "幫": "bong1", "邦": "bong1", "纜": "laam6", "藍": "laam4", "男": "naam4",
+    "車": "ce1", "且": "ce2", "黃": "wong4", "王": "wong4", "旺": "wong6", "昏": "fan1",
+    "攰": "gui6", "貴": "gwai3", "桂": "gwai3", "豆": "dau6", "頭": "tau4", "腐": "fu6",
+    "赤": "cek3", "柱": "cyu5", "低": "dai1", "底": "dai2", "弟": "dai6",
+    "貢": "gung3", "公": "gung1", "工": "gung1", "宮": "gung1",
     "食": "sik6", "識": "sik1", "色": "sik1", "石": "sek6",
     "熱": "jit6", "葉": "jip6", "鐵": "tit3", "直": "zik6", "值": "zik6", "職": "zik1",
     "得": "dak1", "德": "dak1", "百": "baak3", "白": "baak6", "八": "baat3", "十": "sap6", "急": "gap1",
@@ -167,54 +202,169 @@ const CantoAudio = (() => {
     if (!jp) return null;
     const m = jp.trim().match(/^([a-zA-Z]+)([1-6])$/);
     if (!m) return null;
-    return { base: m[1].toLowerCase(), tone: m[2] };
+    const syl = m[1].toLowerCase();
+    const tone = m[2];
+    // Split Cantonese initial vs final
+    const initMatch = syl.match(/^(ng|gw|kw|[bpmfdtnlgkhwzcsj])?(.*)$/);
+    return {
+      base: syl,
+      initial: (initMatch && initMatch[1]) || "",
+      final: (initMatch && initMatch[2]) || syl,
+      tone
+    };
+  }
+
+  function diagnosePair(tCh, tJp, hCh, hJp) {
+    const tSyl = splitJpSyllable(tJp);
+    const hSyl = splitJpSyllable(hJp);
+
+    if (tCh === hCh) {
+      return { kind: "match", badge: "✅ Match", detail: "Exact match" };
+    }
+    if (tJp && hJp && tJp.toLowerCase() === hJp.toLowerCase()) {
+      return {
+        kind: "homophone",
+        badge: "✅ Same Sound!",
+        detail: `Exact homophone! Both "${tCh}" and "${hCh}" are pronounced ${tJp}. You nailed this sound — speech recognition just wrote "${hCh}".`
+      };
+    }
+    if (tSyl && hSyl) {
+      if (tSyl.base === hSyl.base && tSyl.tone !== hSyl.tone) {
+        const ti = TONE_INFO[tSyl.tone];
+        const hi = TONE_INFO[hSyl.tone];
+        return {
+          kind: "tone",
+          badge: `🎵 Tone ${tSyl.tone} vs ${hSyl.tone}`,
+          detail: `Same sound "${tSyl.base}", different tone: "${tCh}" is ${ti.name} (${ti.desc}), while "${hCh}" is ${hi.name} (${hi.desc}).`
+        };
+      }
+      if (tSyl.initial === hSyl.initial && tSyl.final !== hSyl.final) {
+        const toneNote = tSyl.tone === hSyl.tone
+          ? `same Tone ${tSyl.tone}`
+          : `also Tone ${tSyl.tone} vs Tone ${hSyl.tone}`;
+        return {
+          kind: "vowel",
+          badge: `🗣️ -${tSyl.final} vs -${hSyl.final}`,
+          detail: `Different vowel/ending (${toneNote}): "${tCh}" uses "-${tSyl.final}" (${tJp}), while "${hCh}" uses "-${hSyl.final}" (${hJp}). Listen at 0.5x to hear the vowel shape!`
+        };
+      }
+      if (tSyl.initial !== hSyl.initial && tSyl.final === hSyl.final) {
+        return {
+          kind: "initial",
+          badge: `🔤 ${tSyl.initial || "∅"}- vs ${hSyl.initial || "∅"}-`,
+          detail: `Different starting consonant: "${tCh}" starts with "${tSyl.initial || "(vowel)"}" (${tJp}), while "${hCh}" starts with "${hSyl.initial || "(vowel)"}" (${hJp}).`
+        };
+      }
+      return {
+        kind: "sound",
+        badge: `${tJp} vs ${hJp}`,
+        detail: `Target "${tCh}" is ${tJp}, while heard "${hCh}" is ${hJp}. Tap 🐌 0.5x on both to hear the contrast!`
+      };
+    }
+    return {
+      kind: "sound",
+      badge: "Different",
+      detail: `Target "${tCh}"${tJp ? ` (${tJp})` : ""} vs heard "${hCh}"${hJp ? ` (${hJp})` : ""}. Tap 🐌 0.5x on both to compare!`
+    };
+  }
+
+  // Extract ordered Jyutping syllables from a targetJyutping string
+  function extractJpSyllables(jpStr) {
+    if (!jpStr) return [];
+    return jpStr.match(/[a-zA-Z]+[1-6]/g) || [];
+  }
+
+  // Align two Chinese strings (LCS / DP) so we pinpoint ONLY the exact mismatched characters!
+  function alignChars(targetChars, heardChars) {
+    const m = targetChars.length;
+    const n = heardChars.length;
+    const dp = Array.from({ length: m + 1 }, () => Array(n + 1).fill(0));
+    for (let i = 1; i <= m; i++) dp[i][0] = i;
+    for (let j = 1; j <= n; j++) dp[0][j] = j;
+
+    for (let i = 1; i <= m; i++) {
+      for (let j = 1; j <= n; j++) {
+        const same = targetChars[i - 1] === heardChars[j - 1];
+        const subCost = same ? 0 : 1;
+        dp[i][j] = Math.min(
+          dp[i - 1][j - 1] + subCost,
+          dp[i - 1][j] + 1,
+          dp[i][j - 1] + 1
+        );
+      }
+    }
+
+    const pairs = [];
+    let i = m, j = n;
+    while (i > 0 || j > 0) {
+      if (i > 0 && j > 0 && dp[i][j] === dp[i - 1][j - 1] + (targetChars[i - 1] === heardChars[j - 1] ? 0 : 1)) {
+        pairs.push({ tIdx: i - 1, tCh: targetChars[i - 1], hCh: heardChars[j - 1] });
+        i--; j--;
+      } else if (i > 0 && dp[i][j] === dp[i - 1][j] + 1) {
+        pairs.push({ tIdx: i - 1, tCh: targetChars[i - 1], hCh: "" });
+        i--;
+      } else {
+        pairs.push({ tIdx: -1, tCh: "", hCh: heardChars[j - 1] });
+        j--;
+      }
+    }
+    return pairs.reverse();
   }
 
   function compareCantonese(targetZh, targetJp, heardText) {
     const cleanTarget = normalizeCanto(targetZh);
     const cleanHeard = normalizeCanto(heardText);
+    const tChars = [...cleanTarget];
+    const hChars = [...cleanHeard];
+    const tSyls = extractJpSyllables(targetJp);
 
-    const tJp = (targetJp && targetJp.trim()) || (cleanTarget.length === 1 ? getCharJyutping(cleanTarget) : "");
-    let hJp = "";
-    if (cleanHeard.length === 1) {
-      hJp = getCharJyutping(cleanHeard) || "";
-    } else if (cleanHeard.length > 1) {
-      const parts = [...cleanHeard].map(c => getCharJyutping(c)).filter(Boolean);
-      if (parts.length === cleanHeard.length) hJp = parts.join(" ");
-    }
+    // Build Jyutping for heard text char-by-char using CHAR_JP
+    const hJpList = hChars.map(c => getCharJyutping(c) || "?");
+    const hJpFormatted = hJpList.some(x => x !== "?") ? hJpList.join(" ") : "";
 
-    const tSyl = splitJpSyllable(tJp);
-    const hSyl = splitJpSyllable(hJp);
+    const aligned = alignChars(tChars, hChars);
+    const diffs = [];
 
-    let verdictType = "different";
+    aligned.forEach(p => {
+      const tJp = p.tIdx >= 0 ? (tSyls[p.tIdx] || getCharJyutping(p.tCh) || "") : "";
+      const hJp = p.hCh ? (getCharJyutping(p.hCh) || "") : "";
+      if (p.tCh === p.hCh) return;
+
+      if (!p.hCh) {
+        diffs.push({
+          tCh: p.tCh, tJp, hCh: "(skipped)", hJp: "",
+          kind: "missing", badge: "Missed",
+          detail: `"${p.tCh}" (${tJp || "?"}) wasn't picked up by the mic — try pronouncing it clearly!`
+        });
+      } else if (!p.tCh) {
+        diffs.push({
+          tCh: "(extra)", tJp: "", hCh: p.hCh, hJp,
+          kind: "extra", badge: "Extra sound",
+          detail: `Mic picked up an extra "${p.hCh}"${hJp ? ` (${hJp})` : ""}.`
+        });
+      } else {
+        const diag = diagnosePair(p.tCh, tJp, p.hCh, hJp);
+        diffs.push({ tCh: p.tCh, tJp, hCh: p.hCh, hJp, ...diag });
+      }
+    });
+
+    const realDiffs = diffs.filter(d => d.kind !== "homophone");
     let explanation = "";
-
-    if (cleanTarget === cleanHeard) {
-      verdictType = "exact";
+    if (diffs.length === 0) {
       explanation = `Exact match! You said "${cleanTarget}" cleanly.`;
-    } else if (tJp && hJp && tJp.toLowerCase() === hJp.toLowerCase()) {
-      verdictType = "homophone";
-      const tInfo = tSyl && TONE_INFO[tSyl.tone] ? TONE_INFO[tSyl.tone].name : "";
-      explanation = `Exact homophone! Both "${cleanTarget}" and "${cleanHeard}" are pronounced identically as ${tJp}${tInfo ? ` (${tInfo})` : ""}. Your pronunciation was actually spot-on—speech recognition simply picked a different character with the exact same sound!`;
-    } else if (tSyl && hSyl && tSyl.base === hSyl.base && tSyl.tone !== hSyl.tone) {
-      verdictType = "tone_diff";
-      const ti = TONE_INFO[tSyl.tone];
-      const hi = TONE_INFO[hSyl.tone];
-      explanation = `Same sound ("${tSyl.base}"), different tone! Target "${cleanTarget}" is ${ti.name} (${ti.desc}), whereas "${cleanHeard}" is ${hi.name} (${hi.desc}). Play both at 0.5x to hear the pitch difference!`;
-    } else if (tJp && hJp) {
-      verdictType = "sound_diff";
-      explanation = `Different sounds: Target "${cleanTarget}" is ${tJp}, while what the mic heard ("${cleanHeard}") is ${hJp}. Tap 🐌 0.5x on both cards above to hear the difference side-by-side!`;
+    } else if (realDiffs.length === 0) {
+      explanation = `🌟 Every difference was an exact Cantonese homophone! Your pronunciation was 100% spot-on—speech recognition just wrote different characters with the exact same sound.`;
     } else {
-      verdictType = "sound_diff";
-      explanation = `The mic heard "${cleanHeard}" instead of "${cleanTarget}". Tap 🔊 1.0x and 🐌 0.5x on both cards above to compare how they sound in Cantonese!`;
+      explanation = `Found ${realDiffs.length} spot${realDiffs.length === 1 ? "" : "s"} to tune up below (highlighted in color). Tap any row's 🐌 0.5x or 🎤 Practice button to drill just that difference!`;
     }
 
     return {
       targetZh: cleanTarget,
-      targetJp: tJp,
+      targetJp: targetJp || tChars.map(c => getCharJyutping(c) || "").filter(Boolean).join(" "),
       heardZh: cleanHeard,
-      heardJp: hJp,
-      verdictType,
+      heardJp: hJpFormatted,
+      aligned,
+      diffs,
       explanation
     };
   }

@@ -1720,3 +1720,86 @@ body.hide-english .en-text {
 .my-voice-btn:hover {
   background: #dbeafe;
 }
+
+/* Targeted Character Diff Breakdown inside Compare Modal */
+.diff-hi-target {
+  background: #fde68a;
+  color: #92400e;
+  border-radius: 5px;
+  padding: 0 2px;
+}
+
+.diff-hi-heard {
+  background: #fecaca;
+  color: #991b1b;
+  border-radius: 5px;
+  padding: 0 2px;
+}
+
+.cmp-diffs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cmp-diff-row {
+  background: var(--surface-warm);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 11px 13px;
+}
+
+.cmp-diff-row.homophone {
+  background: var(--jade-soft);
+  border-color: #b7dfd0;
+}
+
+.cmp-diff-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.cmp-diff-pair {
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.cmp-diff-badge {
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--gold-soft);
+  color: #7c4d00;
+  border: 1px solid #f0d7a3;
+}
+
+.cmp-diff-row.homophone .cmp-diff-badge {
+  background: #fff;
+  color: var(--jade-dark);
+  border-color: #b7dfd0;
+}
+
+.cmp-diff-detail {
+  margin: 0 0 8px;
+  font-size: 0.84rem;
+  color: var(--ink);
+  line-height: 1.4;
+}
+
+.cmp-diff-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cmp-drill-status {
+  margin-top: 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--jade-dark);
+}

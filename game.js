@@ -280,11 +280,109 @@
     const info = CantoAudio.compareCantonese(targetZh, targetJp, heardZh);
     cmpState = { targetZh: info.targetZh, heardZh: info.heardZh };
 
-    document.getElementById("cmp-target-zh").textContent = info.targetZh || "?";
+    // Highlight exact mismatched characters inside both Target and Heard cards!
+    const targetHtml = (info.aligned || [])
+      .filter(p => p.tCh)
+      .map(p => p.tCh === p.hCh
+        ? escapeHtml(p.tCh)
+        : `<span class="diff-hi-target">${escapeHtml(p.tCh)}</span>`)
+      .join("");
+
+    const heardHtml = (info.aligned || [])
+      .filter(p => p.hCh)
+      .map(p => p.tCh === p.hCh
+        ? escapeHtml(p.hCh)
+        : `<span class="diff-hi-heard">${escapeHtml(p.hCh)}</span>`)
+      .join("");
+
+    const tEl = document.getElementById("cmp-target-zh");
+    const hEl = document.getElementById("cmp-heard-zh");
+    tEl.innerHTML = targetHtml || escapeHtml(info.targetZh || "?");
+    hEl.innerHTML = heardHtml || escapeHtml(info.heardZh || "?");
+    // Shrink font slightly for long sentences so they fit nicely on mobile
+    const isLong = (info.targetZh || "").length > 6;
+    tEl.style.fontSize = isLong ? "1.25rem" : "2rem";
+    hEl.style.fontSize = isLong ? "1.25rem" : "2rem";
+
     document.getElementById("cmp-target-jp").innerHTML = info.targetJp ? formatJyutping(info.targetJp) : "<em>(tap 🔊)</em>";
-    document.getElementById("cmp-heard-zh").textContent = info.heardZh || "?";
     document.getElementById("cmp-heard-jp").innerHTML = info.heardJp ? formatJyutping(info.heardJp) : "<em>(tap 🔊)</em>";
     document.getElementById("cmp-explanation").textContent = info.explanation;
+
+    // Render clickable per-word diff breakdown with targeted 0.5x & 🎤 practice!
+    const diffsEl = document.getElementById("cmp-diffs-list");
+    if (!info.diffs || info.diffs.length === 0) {
+      diffsEl.innerHTML = "";
+    } else {
+      diffsEl.innerHTML = info.diffs
+        .map((d, idx) => {
+          const canPracticeTarget = d.tCh && !d.tCh.startsWith("(");
+          const canHearHeard = d.hCh && !d.hCh.startsWith("(");
+          return `
+            <div class="cmp-diff-row ${d.kind === "homophone" ? "homophone" : ""}" data-diff-idx="${idx}">
+              <div class="cmp-diff-head">
+                <div class="cmp-diff-pair">
+                  ${escapeHtml(d.tCh)} ${d.tJp ? `<span style="font-weight:600; font-size:0.9rem;">(${formatJyutping(d.tJp)})</span>` : ""}
+                  <span style="color:var(--ink-muted); margin:0 4px;">vs</span>
+                  ${escapeHtml(d.hCh)} ${d.hJp ? `<span style="font-weight:600; font-size:0.9rem;">(${formatJyutping(d.hJp)})</span>` : ""}
+                </div>
+                <span class="cmp-diff-badge">${escapeHtml(d.badge)}</span>
+              </div>
+              <p class="cmp-diff-detail">${escapeHtml(d.detail)}</p>
+              <div class="cmp-diff-actions">
+                ${canPracticeTarget ? `<button type="button" class="mini-audio-btn" data-diffs-say="${escapeHtml(d.tCh)}" data-rate="0.5">🐌 Hear "${escapeHtml(d.tCh)}" (0.5x)</button>` : ""}
+                ${canHearHeard ? `<button type="button" class="mini-audio-btn" data-diffs-say="${escapeHtml(d.hCh)}" data-rate="0.5">🐌 Hear "${escapeHtml(d.hCh)}" (0.5x)</button>` : ""}
+                ${canPracticeTarget && d.kind !== "homophone" ? `<button type="button" class="mini-audio-btn" data-diffs-mic="${escapeHtml(d.tCh)}" data-diffs-jp="${escapeHtml(d.tJp)}">🎤 Practice "${escapeHtml(d.tCh)}"</button>` : ""}
+              </div>
+              <div class="cmp-drill-status hidden"></div>
+            </div>
+          `;
+        })
+        .join("");
+
+      diffsEl.querySelectorAll("[data-diffs-say]").forEach(btn => {
+        btn.addEventListener("click", () => CantoAudio.speak(btn.dataset.diffsSay, parseFloat(btn.dataset.rate)));
+      });
+
+      diffsEl.querySelectorAll("[data-diffs-mic]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const row = btn.closest(".cmp-diff-row");
+          const statusEl = row.querySelector(".cmp-drill-status");
+          const tZh = btn.dataset.diffsMic;
+          const tJp = btn.dataset.diffsJp;
+
+          CantoAudio.listenCantonese({
+            onStart: () => {
+              btn.textContent = "⏹️ Listening...";
+              statusEl.textContent = `🎙️ Say just "${tZh}" (${tJp})...`;
+              statusEl.classList.remove("hidden");
+            },
+            onInterim: (live) => {
+              statusEl.textContent = `🎙️ Hearing: "${live}"...`;
+            },
+            onResult: (transcripts) => {
+              const best = transcripts.reduce((top, tr) => {
+                const s = CantoAudio.scorePronunciation(tZh, tr);
+                return s > top.score ? { text: tr, score: s } : top;
+              }, { text: transcripts[0] || "", score: 0 });
+              const voiceBtn = myVoiceBtnHtml();
+              if (best.score >= 0.95) {
+                statusEl.innerHTML = `🌟 Nailed "${escapeHtml(tZh)}"! Heard "${escapeHtml(best.text)}" (+10 XP) ${voiceBtn}`;
+                addXP(10);
+              } else {
+                statusEl.innerHTML = `Heard "${escapeHtml(best.text)}". Tap 🐌 0.5x on both and try "${escapeHtml(tZh)}" again! ${voiceBtn}`;
+              }
+            },
+            onError: (msg) => {
+              statusEl.textContent = msg;
+              statusEl.classList.remove("hidden");
+            },
+            onEnd: () => {
+              btn.textContent = `🎤 Practice "${tZh}"`;
+            }
+          });
+        });
+      });
+    }
 
     document.getElementById("compare-modal").classList.remove("hidden");
   }
