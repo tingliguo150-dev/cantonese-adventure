@@ -1261,6 +1261,19 @@
   });
 
   // --- COMPREHENSIVE JYUTPING SOUND CHART ---
+  let jpSetOffset = 0;
+
+  function pickWordsForCard(words, maxCount = 3) {
+    if (!words || words.length <= maxCount) return words || [];
+    // Rotate cleanly through the pool based on jpSetOffset so each shuffle gives a fresh non-overlapping set!
+    const start = (jpSetOffset * maxCount) % words.length;
+    const picked = [];
+    for (let i = 0; i < maxCount; i++) {
+      picked.push(words[(start + i) % words.length]);
+    }
+    return picked;
+  }
+
   function renderJyutpingChart(cat) {
     activeJpCat = cat || "tones";
     const grid = document.getElementById("jyutping-grid");
@@ -1268,7 +1281,9 @@
 
     const items = JYUTPING_CHART[activeJpCat] || [];
     grid.innerHTML = items
-      .map((entry, idx) => `
+      .map((entry, idx) => {
+        const displayWords = pickWordsForCard(entry.words, 3);
+        return `
         <div class="jp-sound-card" data-jp-card="${idx}">
           <div class="jp-card-head">
             <span class="jp-code-badge">${escapeHtml(entry.code)}</span>
@@ -1276,7 +1291,7 @@
           </div>
           <p class="jp-tip">${escapeHtml(entry.tip)}</p>
           <div class="jp-word-list">
-            ${entry.words
+            ${displayWords
               .map(w => `
                 <div class="jp-word-row">
                   <div class="jp-word-main">
@@ -1297,7 +1312,8 @@
           </div>
           <div class="jp-mic-status hidden"></div>
         </div>
-      `)
+      `;
+      })
       .join("");
 
     grid.querySelectorAll("[data-jpsay]").forEach(btn => {
@@ -1388,6 +1404,12 @@
       btn.classList.add("active");
       renderJyutpingChart(btn.dataset.jpCat);
     });
+  });
+
+  document.getElementById("btn-jp-shuffle").addEventListener("click", () => {
+    jpSetOffset += 1;
+    renderJyutpingChart(activeJpCat);
+    showToast(`🔀 Swapped in Set ${(jpSetOffset % 3) + 1} — fresh practice words!`);
   });
 
   MiniGames.init({

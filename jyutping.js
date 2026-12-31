@@ -8,7 +8,13 @@ const JYUTPING_CHART = {
       words: [
         { zh: "詩", jp: "si1", en: "poem" },
         { zh: "蝦餃", jp: "haa1 gaau2", en: "har gow" },
-        { zh: "唔該", jp: "m4 goi1", en: "excuse me / thanks" }
+        { zh: "唔該", jp: "m4 goi1", en: "excuse me / thanks" },
+        { zh: "湯", jp: "tong1", en: "soup" },
+        { zh: "香港", jp: "hoeng1 gong2", en: "Hong Kong" },
+        { zh: "新鮮", jp: "san1 sin1", en: "fresh" },
+        { zh: "一杯", jp: "jat1 bui1", en: "one cup" },
+        { zh: "咖啡", jp: "gaa3 fe1", en: "coffee" },
+        { zh: "天星小輪", jp: "tin1 sing1 siu2 leon4", en: "Star Ferry" }
       ]
     },
     {
@@ -16,7 +22,13 @@ const JYUTPING_CHART = {
       words: [
         { zh: "史", jp: "si2", en: "history" },
         { zh: "早晨", jp: "zou2 san4", en: "good morning" },
-        { zh: "飲茶", jp: "jam2 caa4", en: "yum cha" }
+        { zh: "飲茶", jp: "jam2 caa4", en: "yum cha" },
+        { zh: "好食", jp: "hou2 sik6", en: "delicious" },
+        { zh: "幾多錢", jp: "gei2 do1 cin2", en: "how much?" },
+        { zh: "點心", jp: "dim2 sam1", en: "dim sum" },
+        { zh: "少甜", jp: "siu2 tim4", en: "less sweet" },
+        { zh: "影相", jp: "jing2 soeng2", en: "take a photo" },
+        { zh: "廣東話", jp: "gwong2 dung1 waa2", en: "Cantonese" }
       ]
     },
     {
@@ -24,7 +36,13 @@ const JYUTPING_CHART = {
       words: [
         { zh: "試", jp: "si3", en: "to try" },
         { zh: "凍奶茶", jp: "dung3 naai5 caa4", en: "iced milk tea" },
-        { zh: "好正㗎", jp: "hou2 zeng3 gaa3", en: "really awesome!" }
+        { zh: "好正㗎", jp: "hou2 zeng3 gaa3", en: "really awesome!" },
+        { zh: "去", jp: "heoi3", en: "to go" },
+        { zh: "細碼", jp: "sai3 maa5", en: "small size" },
+        { zh: "八達通", jp: "baat3 daat6 tung1", en: "Octopus Card" },
+        { zh: "轉右", jp: "zyun3 jau6", en: "turn right" },
+        { zh: "下次見", jp: "haa6 ci3 gin3", en: "see you next time" },
+        { zh: "好靚", jp: "hou2 leng3", en: "very pretty" }
       ]
     },
     {
@@ -32,7 +50,13 @@ const JYUTPING_CHART = {
       words: [
         { zh: "時", jp: "si4", en: "time" },
         { zh: "茶樓", jp: "caa4 lau4", en: "tea house" },
-        { zh: "埋單", jp: "maai4 daan1", en: "check / bill" }
+        { zh: "埋單", jp: "maai4 daan1", en: "check / bill" },
+        { zh: "平啲", jp: "peng4 di1", en: "cheaper" },
+        { zh: "糖", jp: "tong4", en: "sugar / candy" },
+        { zh: "中環", jp: "zung1 waan4", en: "Central" },
+        { zh: "維港", jp: "wai4 gong2", en: "Victoria Harbour" },
+        { zh: "直行", jp: "zik6 haang4", en: "walk straight" },
+        { zh: "魚", jp: "jyu4", en: "fish" }
       ]
     },
     {
@@ -40,7 +64,13 @@ const JYUTPING_CHART = {
       words: [
         { zh: "市", jp: "si5", en: "market / city" },
         { zh: "我哋", jp: "ngo5 dei6", en: "we / us" },
-        { zh: "買", jp: "maai5", en: "to buy" }
+        { zh: "買", jp: "maai5", en: "to buy" },
+        { zh: "你", jp: "nei5", en: "you" },
+        { zh: "兩位", jp: "loeng5 wai2", en: "two people" },
+        { zh: "有冇", jp: "jau5 mou5", en: "do you have?" },
+        { zh: "坐", jp: "co5", en: "sit" },
+        { zh: "好近", jp: "hou2 kan5", en: "very close" },
+        { zh: "每日", jp: "mui5 jat6", en: "every day" }
       ]
     },
     {
@@ -48,7 +78,13 @@ const JYUTPING_CHART = {
       words: [
         { zh: "事", jp: "si6", en: "matter / thing" },
         { zh: "係咪", jp: "hai6 mai6", en: "is it / right?" },
-        { zh: "賣", jp: "maai6", en: "to sell" }
+        { zh: "賣", jp: "maai6", en: "to sell" },
+        { zh: "多謝", jp: "do1 ze6", en: "thank you" },
+        { zh: "食飽", jp: "sik6 baau2", en: "eaten full" },
+        { zh: "慢慢", jp: "maan6 maan2", en: "slowly" },
+        { zh: "粵語", jp: "jyut6 jyu5", en: "Cantonese" },
+        { zh: "旺角", jp: "wong6 gok3", en: "Mong Kok" },
+        { zh: "大佛", jp: "daai6 fat6", en: "Big Buddha" }
       ]
     }
   ],
