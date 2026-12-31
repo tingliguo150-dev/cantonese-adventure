@@ -114,13 +114,14 @@
     }, 1500);
   }
 
-  async function pushToCloud(silent = true) {
+  async function pushToCloud(silent = true, keepalive = false) {
     if (!syncPasscode) return false;
     try {
       const res = await fetch(`/api/progress?key=${encodeURIComponent(syncPasscode)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(state)
+        body: JSON.stringify(state),
+        keepalive
       });
       const data = await res.json();
       if (res.ok && data.ok) {
@@ -1475,4 +1476,19 @@
   if (syncPasscode) {
     pullAndMergeFromCloud(false);
   }
+
+  // Auto-sync seamlessly when switching between Mac, iPhone, and iPad!
+  let lastAutoPullAt = Date.now();
+  document.addEventListener("visibilitychange", () => {
+    if (!syncPasscode) return;
+    if (document.hidden) {
+      // Flush latest progress immediately before backgrounding/closing
+      clearTimeout(syncSaveTimer);
+      pushToCloud(true, true);
+    } else if (Date.now() - lastAutoPullAt > 8000) {
+      // Pull fresh progress automatically when returning to the app on another device
+      lastAutoPullAt = Date.now();
+      pullAndMergeFromCloud(false);
+    }
+  });
 })();
