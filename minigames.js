@@ -513,6 +513,8 @@ const MiniGames = (() => {
   function handleParticleSpeak() {
     const sc = getCurrentParticleScenario();
     const fullZh = sc.baseZh + sc.answer;
+    const answerChoice = sc.choices.find(c => c.zh === sc.answer);
+    const fullJp = `${sc.baseJp} ${answerChoice ? answerChoice.jp : ""}`.trim();
     const btn = document.getElementById("btn-particle-speak-result");
     const feedbackEl = document.getElementById("particle-feedback");
 
@@ -526,20 +528,24 @@ const MiniGames = (() => {
         feedbackEl.textContent = `🎙️ Hearing: "${liveText}"...`;
       },
       onResult: (transcripts) => {
-        const bestScore = Math.max(...transcripts.map(t => CantoAudio.scorePronunciation(fullZh, t)));
-        const pct = Math.round(bestScore * 100);
+        const best = transcripts.reduce((top, tr) => {
+          const s = CantoAudio.scorePronunciation(fullZh, tr);
+          return s > top.score ? { text: tr, score: s } : top;
+        }, { text: transcripts[0] || "", score: 0 });
+        const pct = Math.round(best.score * 100);
         const voiceBtn = helpers.myVoiceBtnHtml();
-        if (bestScore >= 0.95) {
+        const cmpBtn = helpers.compareBtnHtml(fullZh, fullJp, best.text);
+        if (best.score >= 0.95) {
           feedbackEl.className = "mg-feedback good";
-          feedbackEl.innerHTML = `<span class="perfect-badge">🌟 100% PERFECT!</span> Heard "${transcripts[0]}". (+25 Perfect Bonus XP!) ${voiceBtn}`;
+          feedbackEl.innerHTML = `<span class="perfect-badge">🌟 100% PERFECT!</span> Heard "${best.text}". (+25 Perfect Bonus XP!) ${voiceBtn} ${cmpBtn}`;
           helpers.addXP(25);
-        } else if (bestScore >= 0.45) {
+        } else if (best.score >= 0.45) {
           feedbackEl.className = "mg-feedback good";
-          feedbackEl.innerHTML = `✨ ${pct}% Match! Heard "${transcripts[0]}". (+12 Bonus XP) ${voiceBtn}`;
+          feedbackEl.innerHTML = `✨ ${pct}% Match! Heard "${best.text}". (+12 Bonus XP) ${voiceBtn} ${cmpBtn}`;
           helpers.addXP(12);
         } else {
           feedbackEl.className = "mg-feedback bad";
-          feedbackEl.innerHTML = `Heard "${transcripts[0]}" (${pct}%) ${voiceBtn}. Try 🐌 0.5x and stretch the final particle <strong>${sc.answer}</strong> smoothly!`;
+          feedbackEl.innerHTML = `Heard "${best.text}" (${pct}%) ${voiceBtn} ${cmpBtn}. Try 🐌 0.5x and stretch the final particle <strong>${sc.answer}</strong> smoothly!`;
         }
       },
       onError: (msg) => {
