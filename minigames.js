@@ -333,14 +333,15 @@ const MiniGames = (() => {
         }, { text: transcripts[0] || "", score: 0 });
 
         const pct = Math.round(best.score * 100);
+        const cmpBtn = helpers.compareBtnHtml(currentToneRound.target.zh, currentToneRound.target.jp, best.text);
         if (best.score >= 0.95) {
-          finishToneSpeakSuccess(`<span class="perfect-badge">🌟 100% PERFECT!</span> Heard "${best.text}" (+30 XP Perfect Bonus!)`, 30);
+          finishToneSpeakSuccess(`<span class="perfect-badge">🌟 100% PERFECT!</span> Heard "${best.text}" (+30 XP Perfect Bonus!) ${cmpBtn}`, 30);
         } else if (best.score >= 0.5) {
-          finishToneSpeakSuccess(`✨ ${pct}% Match! Heard "${best.text}" (+15 XP)`, 15);
+          finishToneSpeakSuccess(`✨ ${pct}% Match! Heard "${best.text}" (+15 XP) ${cmpBtn}`, 15);
         } else {
           helpers.recordAdaptiveResult(currentToneRound.target, false);
           feedbackEl.className = "mg-feedback bad";
-          feedbackEl.innerHTML = `Heard <strong>"${best.text}"</strong> (${pct}%). Try 🐌 0.5x and match: ${currentToneRound.target.contour}`;
+          feedbackEl.innerHTML = `Heard <strong>"${best.text}"</strong> (${pct}%) ${cmpBtn}. Try 🐌 0.5x and match: ${currentToneRound.target.contour}`;
           feedbackEl.classList.remove("hidden");
         }
       },

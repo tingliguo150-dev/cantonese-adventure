@@ -1637,3 +1637,65 @@ body.hide-english .en-text {
   font-weight: 800;
   margin-right: 6px;
 }
+
+/* Compare Pronunciation Modal */
+.compare-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.compare-box {
+  background: var(--surface-warm);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px 12px;
+  text-align: center;
+}
+
+.compare-label {
+  display: block;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-muted);
+  font-weight: 700;
+}
+
+.cmp-zh {
+  font-size: 2rem;
+  font-weight: 800;
+  margin: 6px 0 2px;
+}
+
+.cmp-jp {
+  font-size: 1rem;
+  margin-bottom: 10px;
+}
+
+.cmp-btns {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+
+.cmp-trigger-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 6px;
+  border: 1px solid #d48c1a;
+  background: var(--gold-soft);
+  color: #7c4d00;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.cmp-trigger-btn:hover {
+  background: #fbe6b9;
+}

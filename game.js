@@ -261,6 +261,45 @@
     return out;
   }
 
+  function compareBtnHtml(targetZh, targetJp, heardText) {
+    const cleanT = (targetZh || "").replace(/[\s，。！？、,.!?]/g, "");
+    const cleanH = (heardText || "").replace(/[\s，。！？、,.!?]/g, "");
+    if (!cleanH || cleanT === cleanH) return "";
+    return `<button type="button" class="cmp-trigger-btn" data-cmp-t="${escapeHtml(cleanT)}" data-cmp-jp="${escapeHtml(targetJp || "")}" data-cmp-h="${escapeHtml(cleanH)}" title="See the difference between what you aimed for and what was heard">❓ Why?</button>`;
+  }
+
+  let cmpState = { targetZh: "", heardZh: "" };
+
+  function openCompareModal(targetZh, targetJp, heardZh) {
+    const info = CantoAudio.compareCantonese(targetZh, targetJp, heardZh);
+    cmpState = { targetZh: info.targetZh, heardZh: info.heardZh };
+
+    document.getElementById("cmp-target-zh").textContent = info.targetZh || "?";
+    document.getElementById("cmp-target-jp").innerHTML = info.targetJp ? formatJyutping(info.targetJp) : "<em>(tap 🔊)</em>";
+    document.getElementById("cmp-heard-zh").textContent = info.heardZh || "?";
+    document.getElementById("cmp-heard-jp").innerHTML = info.heardJp ? formatJyutping(info.heardJp) : "<em>(tap 🔊)</em>";
+    document.getElementById("cmp-explanation").textContent = info.explanation;
+
+    document.getElementById("compare-modal").classList.remove("hidden");
+  }
+
+  // Delegate clicks on any ❓ Why? compare button anywhere in the app
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest(".cmp-trigger-btn");
+    if (!btn) return;
+    openCompareModal(btn.dataset.cmpT, btn.dataset.cmpJp, btn.dataset.cmpH);
+  });
+
+  function closeCompareModal() {
+    document.getElementById("compare-modal").classList.add("hidden");
+  }
+  document.getElementById("compare-modal-close").addEventListener("click", closeCompareModal);
+  document.querySelector("#compare-modal .modal-backdrop").addEventListener("click", closeCompareModal);
+  document.getElementById("cmp-target-play").addEventListener("click", () => CantoAudio.speak(cmpState.targetZh, 0.95));
+  document.getElementById("cmp-target-slow").addEventListener("click", () => CantoAudio.speak(cmpState.targetZh, 0.5));
+  document.getElementById("cmp-heard-play").addEventListener("click", () => CantoAudio.speak(cmpState.heardZh, 0.95));
+  document.getElementById("cmp-heard-slow").addEventListener("click", () => CantoAudio.speak(cmpState.heardZh, 0.5));
+
   function showToast(msg) {
     const el = document.getElementById("toast");
     el.textContent = msg;
@@ -682,19 +721,20 @@
             }, { text: transcripts[0] || "", score: 0 });
 
             const pct = Math.round(best.score * 100);
+            const cmpBtn = compareBtnHtml(targetZh, targetJp, best.text);
             if (best.score >= 0.95) {
               resultEl.className = "bubble-mimic-result good";
-              resultEl.innerHTML = `<span class="perfect-badge">🌟 100% PERFECT!</span> Heard "${escapeHtml(best.text)}" (+25 XP Perfect Bonus!)`;
+              resultEl.innerHTML = `<span class="perfect-badge">🌟 100% PERFECT!</span> Heard "${escapeHtml(best.text)}" (+25 XP Perfect Bonus!) ${cmpBtn}`;
               addXP(25);
               recordAdaptiveResult({ zh: targetZh, jp: targetJp, en: targetEn }, true);
             } else if (best.score >= 0.4) {
               resultEl.className = "bubble-mimic-result good";
-              resultEl.textContent = `✨ ${pct}% Match! Heard "${best.text}" (+12 XP)`;
+              resultEl.innerHTML = `✨ ${pct}% Match! Heard "${escapeHtml(best.text)}" (+12 XP) ${cmpBtn}`;
               addXP(12);
               recordAdaptiveResult({ zh: targetZh, jp: targetJp, en: targetEn }, true);
             } else {
               resultEl.className = "bubble-mimic-result";
-              resultEl.textContent = `Heard "${best.text}" (${pct}%). Tap 🐌 0.5x and mimic the rhythm once more!`;
+              resultEl.innerHTML = `Heard "${escapeHtml(best.text)}" (${pct}%). Tap 🐌 0.5x and mimic the rhythm once more! ${cmpBtn}`;
               recordAdaptiveResult({ zh: targetZh, jp: targetJp, en: targetEn }, false);
             }
           },
@@ -1034,23 +1074,24 @@
         }, { text: transcripts[0] || "", score: 0 });
 
         const pct = Math.round(best.score * 100);
+        const cmpBtn = compareBtnHtml(selectedReply.zh, selectedReply.jp, best.text);
         if (best.score > bestReplyScore) bestReplyScore = best.score;
 
         if (best.score >= 0.95) {
           fb.className = "mic-feedback good";
-          fb.innerHTML = `<span class="perfect-badge">🌟 100% PERFECT!</span> Heard: <strong>"${escapeHtml(best.text)}"</strong> — Ready for +35 XP! Tap <strong>Next Dialogue →</strong> when you're ready.`;
+          fb.innerHTML = `<span class="perfect-badge">🌟 100% PERFECT!</span> Heard: <strong>"${escapeHtml(best.text)}"</strong> ${cmpBtn} — Ready for +35 XP! Tap <strong>Next Dialogue →</strong> when you're ready.`;
           fb.classList.remove("hidden");
           continueBtn.classList.remove("hidden");
           recordAdaptiveResult(selectedReply, true);
         } else if (best.score >= 0.4) {
           fb.className = "mic-feedback good";
-          fb.innerHTML = `✨ <strong>${pct}% Match!</strong> Heard: <strong>"${escapeHtml(best.text)}"</strong>. Tap <strong>🎤 Speak Again</strong> to try for 100% (+35 XP), or tap <strong>Next Dialogue →</strong> to continue!`;
+          fb.innerHTML = `✨ <strong>${pct}% Match!</strong> Heard: <strong>"${escapeHtml(best.text)}"</strong> ${cmpBtn}. Tap <strong>🎤 Speak Again</strong> to try for 100% (+35 XP), or tap <strong>Next Dialogue →</strong> to continue!`;
           fb.classList.remove("hidden");
           continueBtn.classList.remove("hidden");
           recordAdaptiveResult(selectedReply, true);
         } else {
           fb.className = "mic-feedback try-again";
-          fb.innerHTML = `Heard: <strong>"${escapeHtml(best.text)}"</strong> (${pct}%). Listen at 🐌 0.5x and tap <strong>🎤 Speak Again</strong> — or click <em>Skip mic →</em>!`;
+          fb.innerHTML = `Heard: <strong>"${escapeHtml(best.text)}"</strong> (${pct}%) ${cmpBtn}. Listen at 🐌 0.5x and tap <strong>🎤 Speak Again</strong> — or click <em>Skip mic →</em>!`;
           fb.classList.remove("hidden");
           recordAdaptiveResult(selectedReply, false);
         }
@@ -1305,9 +1346,10 @@
             }, { text: transcripts[0] || "", score: 0 });
 
             const pct = Math.round(best.score * 100);
+            const cmpBtn = compareBtnHtml(targetZh, targetJp, best.text);
             if (best.score >= 0.95) {
               statusEl.className = "jp-mic-status good";
-              statusEl.innerHTML = `<span class="perfect-badge">🌟 100% PERFECT!</span> Heard "${escapeHtml(best.text)}" (+20 XP Perfect Bonus!)`;
+              statusEl.innerHTML = `<span class="perfect-badge">🌟 100% PERFECT!</span> Heard "${escapeHtml(best.text)}" (+20 XP Perfect Bonus!) ${cmpBtn}`;
               addXP(20);
               state.quests.jyutpingWords = (state.quests.jyutpingWords || 0) + 1;
               saveState();
@@ -1315,7 +1357,7 @@
               recordAdaptiveResult({ zh: targetZh, jp: targetJp, en: targetEn }, true);
             } else if (best.score >= 0.45) {
               statusEl.className = "jp-mic-status good";
-              statusEl.textContent = `✨ ${pct}% Match! Heard "${best.text}" (+8 XP)`;
+              statusEl.innerHTML = `✨ ${pct}% Match! Heard "${escapeHtml(best.text)}" (+8 XP) ${cmpBtn}`;
               addXP(8);
               state.quests.jyutpingWords = (state.quests.jyutpingWords || 0) + 1;
               saveState();
@@ -1323,7 +1365,7 @@
               recordAdaptiveResult({ zh: targetZh, jp: targetJp, en: targetEn }, true);
             } else {
               statusEl.className = "jp-mic-status";
-              statusEl.textContent = `Heard "${best.text}" (${pct}%) — tap 🐌 0.5x and try "${targetZh}" again!`;
+              statusEl.innerHTML = `Heard "${escapeHtml(best.text)}" (${pct}%) ${cmpBtn} — tap 🐌 0.5x and try "${escapeHtml(targetZh)}" again!`;
               recordAdaptiveResult({ zh: targetZh, jp: targetJp, en: targetEn }, false);
             }
           },
@@ -1350,6 +1392,7 @@
 
   MiniGames.init({
     formatJyutping,
+    compareBtnHtml,
     addXP,
     getMissingBasics: () => state.missingBasics,
     getAdaptiveQueue,

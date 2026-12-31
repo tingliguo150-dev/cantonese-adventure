@@ -484,6 +484,36 @@
       </div>
     </div>
 
+    <!-- Side-by-Side Pronunciation Compare Modal -->
+    <div id="compare-modal" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-backdrop"></div>
+      <div class="modal-card" style="max-width: 500px;">
+        <button id="compare-modal-close" class="modal-close" aria-label="Close">✕</button>
+        <h3>❓ Compare Pronunciation</h3>
+        <div class="compare-grid">
+          <div class="compare-box">
+            <span class="compare-label">Target Word</span>
+            <div id="cmp-target-zh" class="cmp-zh">史</div>
+            <div id="cmp-target-jp" class="cmp-jp">si2</div>
+            <div class="cmp-btns">
+              <button id="cmp-target-play" class="mini-audio-btn">🔊 1.0x</button>
+              <button id="cmp-target-slow" class="mini-audio-btn">🐌 0.5x</button>
+            </div>
+          </div>
+          <div class="compare-box">
+            <span class="compare-label">What Mic Heard</span>
+            <div id="cmp-heard-zh" class="cmp-zh">屎</div>
+            <div id="cmp-heard-jp" class="cmp-jp">si2</div>
+            <div class="cmp-btns">
+              <button id="cmp-heard-play" class="mini-audio-btn">🔊 1.0x</button>
+              <button id="cmp-heard-slow" class="mini-audio-btn">🐌 0.5x</button>
+            </div>
+          </div>
+        </div>
+        <div id="cmp-explanation" class="modal-note" style="margin-top: 12px; margin-bottom: 0;"></div>
+      </div>
+    </div>
+
     <!-- Toast Notification -->
     <div id="toast" class="toast hidden"></div>
   </div>
