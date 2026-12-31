@@ -12,10 +12,44 @@
     return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
   }
 
+  function normalizeQuests(q) {
+    return {
+      date: todayKey(),
+      chatsDone: Number(q && q.chatsDone) || 0,
+      jyutpingWords: Number(q && q.jyutpingWords) || 0,
+      setsDone: Number(q && q.setsDone) || 0
+    };
+  }
+
+  // Ensures daily quests & 20-min timer reset cleanly on a new day (both locally & after cloud sync)
+  function ensureTodayState(s) {
+    const today = todayKey();
+    if (s.lastDate !== today) {
+      s.lastDate = today;
+      s.dailySeconds = 0;
+      s.practicedToday = false;
+      s.quests = normalizeQuests({});
+    } else {
+      s.dailySeconds = Number(s.dailySeconds) || 0;
+      s.quests = normalizeQuests(s.quests);
+    }
+    return s;
+  }
+
+  function markPracticedToday() {
+    if (!state.practicedToday) {
+      state.practicedToday = true;
+      state.streak = (Number(state.streak) || 0) + 1;
+      saveState();
+      updateHUD();
+    }
+  }
+
   function loadState() {
     const fallback = {
       xp: 0,
-      streak: 1,
+      streak: 0,
+      practicedToday: false,
       lastDate: todayKey(),
       dailySeconds: 0,
       hearts: { teahouse: 1, market: 1, cafe: 1, street: 1, tst_promenade: 1, harbour: 1, shop: 1, peak_tram: 1, lantau_buddha: 1, stanley_market: 1, saikung_pier: 1 },
@@ -23,12 +57,7 @@
       wishlistDistricts: [],
       missingBasics: [],
       adaptiveMemory: {}, // keyed by zh: { zh, jp, en, misses, streak, nextReviewAt }
-      quests: {
-        date: todayKey(),
-        chatsDone: 0,
-        jyutpingWords: 0,
-        setsDone: 0
-      },
+      quests: normalizeQuests({}),
       showEnglish: true,
       showTones: true
     };
@@ -36,7 +65,7 @@
       const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("yumChaChronicles_v1");
       if (!raw) return fallback;
       const parsed = JSON.parse(raw);
-      const state = {
+      const merged = {
         ...fallback,
         ...parsed,
         hearts: { ...fallback.hearts, ...(parsed.hearts || {}) },
@@ -44,19 +73,7 @@
         wishlistDistricts: parsed.wishlistDistricts || [],
         adaptiveMemory: parsed.adaptiveMemory || {}
       };
-      if (state.lastDate !== todayKey()) {
-        state.streak = state.dailySeconds >= 60 ? state.streak + 1 : state.streak;
-        state.lastDate = todayKey();
-        state.dailySeconds = 0;
-        state.quests = { date: todayKey(), chatsDone: 0, jyutpingWords: 0, setsDone: 0 };
-      }
-      state.quests = {
-        date: todayKey(),
-        chatsDone: state.quests?.chatsDone || 0,
-        jyutpingWords: state.quests?.jyutpingWords || 0,
-        setsDone: state.quests?.setsDone || 0
-      };
-      return state;
+      return ensureTodayState(merged);
     } catch {
       return fallback;
     }
@@ -68,6 +85,7 @@
   let activeLocation = null;
   let currentNodeId = null;
   let selectedReply = null;
+  let bestReplyScore = 0;
   let modalWordKey = null;
 
   let syncPasscode = localStorage.getItem(SYNC_CODE_KEY) || "";
@@ -149,15 +167,15 @@
         });
 
         const base = cloudNewer ? { ...state, ...cloud } : { ...cloud, ...state };
-        state = {
+        state = ensureTodayState({
           ...base,
           xp: Math.max(state.xp || 0, cloud.xp || 0),
-          streak: Math.max(state.streak || 1, cloud.streak || 1),
+          streak: Math.max(state.streak || 0, cloud.streak || 0),
           completedLocations: mergedCompleted,
           wishlistDistricts: mergedWishlist,
           missingBasics: Array.from(basicsMap.values()),
           adaptiveMemory: { ...(cloud.adaptiveMemory || {}), ...(state.adaptiveMemory || {}) }
-        };
+        });
         saveState(true);
         updateHUD();
         renderHongKongMap();
@@ -354,11 +372,12 @@
 
   function renderDailyQuests() {
     const list = document.getElementById("daily-quests-list");
-    const mins = Math.floor(state.dailySeconds / 60);
+    const mins = Math.floor((Number(state.dailySeconds) || 0) / 60);
+    const q = normalizeQuests(state.quests);
     const quests = [
-      { label: "Complete 1 HK street chat", progress: `${Math.min(state.quests.chatsDone, 1)}/1`, done: state.quests.chatsDone >= 1 },
-      { label: "Practice 5 Jyutping words", progress: `${Math.min(state.quests.jyutpingWords, 5)}/5`, done: state.quests.jyutpingWords >= 5 },
-      { label: "Finish 1 Tone or Particle set", progress: `${Math.min(state.quests.setsDone, 1)}/1`, done: state.quests.setsDone >= 1 },
+      { label: "Complete 1 HK street chat", progress: `${Math.min(q.chatsDone, 1)}/1`, done: q.chatsDone >= 1 },
+      { label: "Practice 5 Jyutping words", progress: `${Math.min(q.jyutpingWords, 5)}/5`, done: q.jyutpingWords >= 5 },
+      { label: "Finish 1 Tone or Particle set", progress: `${Math.min(q.setsDone, 1)}/1`, done: q.setsDone >= 1 },
       { label: "Play 20 minutes today", progress: `${Math.min(mins, 20)}/20m`, done: mins >= 20 }
     ];
 
@@ -374,7 +393,11 @@
 
   setInterval(() => {
     if (!document.hidden) {
+      ensureTodayState(state);
       state.dailySeconds += 1;
+      if (state.dailySeconds >= 60 && !state.practicedToday) {
+        markPracticedToday();
+      }
       if (state.dailySeconds % 10 === 0) {
         saveState();
         updateHUD();
@@ -722,6 +745,7 @@
 
   function selectReply(reply, cardEl) {
     selectedReply = reply;
+    bestReplyScore = 0;
     document.querySelectorAll(".reply-card").forEach(c => c.classList.remove("selected"));
     cardEl.classList.add("selected");
 
@@ -734,7 +758,9 @@
 
     document.getElementById("speak-stage").classList.remove("hidden");
     document.getElementById("mic-feedback").classList.add("hidden");
-    document.getElementById("speech-status").textContent = "Tap 🎤 once, speak, and pause — it finishes automatically (or tap again to stop)!";
+    document.getElementById("btn-continue-dialogue").classList.add("hidden");
+    document.getElementById("btn-mic-speak").textContent = "🎤 Speak Cantonese";
+    document.getElementById("speech-status").textContent = "Listen, tap 🎤 to speak & retry as many times as you like, then click Next Dialogue →!";
   }
 
   function completeSelectedReply(bonusMsg) {
@@ -910,6 +936,10 @@
 
   function addXP(amount) {
     state.xp += amount;
+    if (!state.practicedToday && amount > 0) {
+      state.practicedToday = true;
+      state.streak = (Number(state.streak) || 0) + 1;
+    }
     saveState();
     updateHUD();
   }
@@ -970,9 +1000,20 @@
     completeSelectedReply("Nice speaking practice! (+20 XP)");
   });
 
+  document.getElementById("btn-continue-dialogue").addEventListener("click", () => {
+    if (!selectedReply) return;
+    if (bestReplyScore >= 0.95) {
+      addXP(15); // +15 Perfect Bonus on top of completeSelectedReply's +20 = +35 XP
+      completeSelectedReply("🌟 100% Perfect Cantonese! (+35 XP)");
+    } else {
+      completeSelectedReply(`✨ ${Math.round(bestReplyScore * 100)}% pronunciation! (+20 XP)`);
+    }
+  });
+
   document.getElementById("btn-mic-speak").addEventListener("click", () => {
     if (!selectedReply) return;
     const micBtn = document.getElementById("btn-mic-speak");
+    const continueBtn = document.getElementById("btn-continue-dialogue");
     const fb = document.getElementById("mic-feedback");
 
     CantoAudio.listenCantonese({
@@ -993,22 +1034,23 @@
         }, { text: transcripts[0] || "", score: 0 });
 
         const pct = Math.round(best.score * 100);
+        if (best.score > bestReplyScore) bestReplyScore = best.score;
+
         if (best.score >= 0.95) {
           fb.className = "mic-feedback good";
-          fb.innerHTML = `<span class="perfect-badge">🌟 100% PERFECT!</span> Heard: "${escapeHtml(best.text)}" (+35 XP — includes +15 Perfect Bonus!)`;
+          fb.innerHTML = `<span class="perfect-badge">🌟 100% PERFECT!</span> Heard: <strong>"${escapeHtml(best.text)}"</strong> — Ready for +35 XP! Tap <strong>Next Dialogue →</strong> when you're ready.`;
           fb.classList.remove("hidden");
-          addXP(15); // +15 extra on top of completeSelectedReply's +20 = +35 XP!
+          continueBtn.classList.remove("hidden");
           recordAdaptiveResult(selectedReply, true);
-          setTimeout(() => completeSelectedReply("🌟 100% Perfect Cantonese! (+35 XP)"), 850);
         } else if (best.score >= 0.4) {
           fb.className = "mic-feedback good";
-          fb.textContent = `✨ ${pct}% Match! Heard: "${best.text}" (+20 XP)`;
+          fb.innerHTML = `✨ <strong>${pct}% Match!</strong> Heard: <strong>"${escapeHtml(best.text)}"</strong>. Tap <strong>🎤 Speak Again</strong> to try for 100% (+35 XP), or tap <strong>Next Dialogue →</strong> to continue!`;
           fb.classList.remove("hidden");
+          continueBtn.classList.remove("hidden");
           recordAdaptiveResult(selectedReply, true);
-          setTimeout(() => completeSelectedReply(`✨ ${pct}% pronunciation! (+20 XP)`), 750);
         } else {
           fb.className = "mic-feedback try-again";
-          fb.innerHTML = `Heard: <strong>"${escapeHtml(best.text)}"</strong> (${pct}%). Try 🐌 0.5x and speak again — or click <em>I said it aloud →</em>!`;
+          fb.innerHTML = `Heard: <strong>"${escapeHtml(best.text)}"</strong> (${pct}%). Listen at 🐌 0.5x and tap <strong>🎤 Speak Again</strong> — or click <em>Skip mic →</em>!`;
           fb.classList.remove("hidden");
           recordAdaptiveResult(selectedReply, false);
         }
@@ -1020,7 +1062,7 @@
       },
       onEnd: () => {
         micBtn.classList.remove("listening");
-        micBtn.textContent = "🎤 Speak Cantonese";
+        micBtn.textContent = bestReplyScore > 0 ? "🎤 Speak Again" : "🎤 Speak Cantonese";
       }
     });
   });
@@ -1165,7 +1207,7 @@
         : raw.trim();
       const imported = JSON.parse(jsonPart);
       if (typeof imported !== "object" || imported === null) throw new Error("Invalid");
-      state = { ...state, ...imported };
+      state = ensureTodayState({ ...state, ...imported });
       saveState();
       updateHUD();
       renderHongKongMap();
