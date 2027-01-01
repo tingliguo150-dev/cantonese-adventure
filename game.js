@@ -54,6 +54,7 @@
       dailySeconds: 0,
       hearts: { teahouse: 1, market: 1, cafe: 1, street: 1, tst_promenade: 1, harbour: 1, shop: 1, peak_tram: 1, lantau_buddha: 1, stanley_market: 1, saikung_pier: 1 },
       completedLocations: [],
+      completedChapters: [],
       wishlistDistricts: [],
       missingBasics: [],
       adaptiveMemory: {}, // keyed by zh: { zh, jp, en, misses, streak, nextReviewAt }
@@ -70,6 +71,7 @@
         ...parsed,
         hearts: { ...fallback.hearts, ...(parsed.hearts || {}) },
         completedLocations: parsed.completedLocations || [],
+        completedChapters: parsed.completedChapters || [],
         wishlistDistricts: parsed.wishlistDistricts || [],
         adaptiveMemory: parsed.adaptiveMemory || {}
       };
@@ -80,9 +82,11 @@
   }
 
   let state = loadState();
+  let mapMode = "day"; // "day" | "night"
   let selectedDistrictId = null; // null = show all
   let activeJpCat = "tones";
   let activeLocation = null;
+  let activeChapter = 1; // 1 or 2
   let currentNodeId = null;
   let selectedReply = null;
   let bestReplyScore = 0;
@@ -159,6 +163,7 @@
         // Smart merge: keep whichever is newer or has more XP, and union completed spots & wishlist!
         const cloudNewer = (cloud.updatedAt || 0) > (state.updatedAt || 0) || (cloud.xp || 0) > (state.xp || 0);
         const mergedCompleted = [...new Set([...(state.completedLocations || []), ...(cloud.completedLocations || [])])];
+        const mergedChapters = [...new Set([...(state.completedChapters || []), ...(cloud.completedChapters || [])])];
         const mergedWishlist = [...new Set([...(state.wishlistDistricts || []), ...(cloud.wishlistDistricts || [])])];
 
         // Merge missingBasics by zh
@@ -173,6 +178,7 @@
           xp: Math.max(state.xp || 0, cloud.xp || 0),
           streak: Math.max(state.streak || 0, cloud.streak || 0),
           completedLocations: mergedCompleted,
+          completedChapters: mergedChapters,
           wishlistDistricts: mergedWishlist,
           missingBasics: Array.from(basicsMap.values()),
           adaptiveMemory: { ...(cloud.adaptiveMemory || {}), ...(state.adaptiveMemory || {}) }
@@ -573,33 +579,78 @@
     }
   }
 
-  // --- INTERACTIVE HONG KONG TRAVEL & RPG MAP (3-TIER UNLOCK SYSTEM) ---
+  // --- INTERACTIVE HONG KONG TRAVEL & RPG MAP (DAYTIME 3-TIER + NIGHT MODE) ---
+  function getDayCompletedCount() {
+    const dayIds = new Set(CANTONESE_DATA.locations.map(l => l.id));
+    return (state.completedLocations || []).filter(id => dayIds.has(id)).length;
+  }
+
+  function isNightModeUnlocked() {
+    return getDayCompletedCount() >= 9;
+  }
+
   function isDistrictUnlocked(d) {
-    return (state.completedLocations || []).length >= (d.requiredChats || 0);
+    if (mapMode === "night") return isNightModeUnlocked();
+    return getDayCompletedCount() >= (d.requiredChats || 0);
   }
 
   function isLocationUnlocked(loc) {
+    if (loc.isNight) return isNightModeUnlocked();
     const dist = CANTONESE_DATA.districts.find(d => d.id === loc.districtId);
     return dist ? isDistrictUnlocked(dist) : true;
   }
 
+  function getActiveDistricts() {
+    if (mapMode === "night" && typeof HK_EXPANSION !== "undefined") {
+      return HK_EXPANSION.nightDistricts;
+    }
+    return CANTONESE_DATA.districts;
+  }
+
+  function getActiveLocations() {
+    if (mapMode === "night" && typeof HK_EXPANSION !== "undefined") {
+      return HK_EXPANSION.nightLocations;
+    }
+    return CANTONESE_DATA.locations;
+  }
+
   function renderHongKongMap() {
+    const mapCanvas = document.getElementById("hk-map-canvas");
     const pinsContainer = document.getElementById("hk-district-pins");
     const cultureBar = document.getElementById("district-culture-bar");
     const tierPill = document.getElementById("tier-progress-pill");
-    const doneCount = (state.completedLocations || []).length;
+    const dayDone = getDayCompletedCount();
+
+    if (mapCanvas) mapCanvas.classList.toggle("night-mode", mapMode === "night");
+    const dayBtn = document.getElementById("btn-map-day");
+    const nightBtn = document.getElementById("btn-map-night");
+    if (dayBtn) dayBtn.classList.toggle("active-set", mapMode === "day");
+    if (nightBtn) {
+      nightBtn.classList.toggle("active-set", mapMode === "night");
+      nightBtn.textContent = isNightModeUnlocked()
+        ? "🌙 Night Mode (Unlocked!)"
+        : `🌙 Night Mode (${dayDone}/9)`;
+    }
 
     if (tierPill) {
-      if (doneCount < 3) {
-        tierPill.textContent = `Tier 1 (Kowloon) · ${doneCount}/3 places to unlock Tier 2 (HK Island)`;
-      } else if (doneCount < 6) {
-        tierPill.textContent = `Tier 2 (HK Island) · ${doneCount}/6 places to unlock Tier 3 (Islands)`;
+      if (mapMode === "night") {
+        tierPill.textContent = isNightModeUnlocked()
+          ? "🌙 Hong Kong Night Mode Unlocked! Explore 4 after-dark spots!"
+          : `🌙 Previewing Night Mode · Complete ${Math.max(0, 9 - dayDone)} more Daytime spot${9 - dayDone === 1 ? "" : "s"} to unlock night chats!`;
+      } else if (dayDone < 3) {
+        tierPill.textContent = `Tier 1 (Kowloon) · ${dayDone}/3 places to unlock Tier 2 (HK Island)`;
+      } else if (dayDone < 6) {
+        tierPill.textContent = `Tier 2 (HK Island) · ${dayDone}/6 places to unlock Tier 3 (Islands)`;
+      } else if (dayDone < 9) {
+        tierPill.textContent = `Tier 3 (Islands) · ${dayDone}/9 places to unlock 🌙 Night Mode HK!`;
       } else {
-        tierPill.textContent = `🌟 All 9 Hong Kong Districts Unlocked! (${doneCount} completed)`;
+        tierPill.textContent = `🌟 Daytime Complete! Ch. 2 & 🌙 Night Mode HK Unlocked!`;
       }
     }
 
-    pinsContainer.innerHTML = CANTONESE_DATA.districts
+    const districts = getActiveDistricts();
+
+    pinsContainer.innerHTML = districts
       .map(d => {
         const unlocked = isDistrictUnlocked(d);
         const isSel = selectedDistrictId === d.id;
@@ -608,7 +659,7 @@
           <button class="district-pin ${isSel ? "selected" : ""} ${unlocked ? "" : "locked"} ${isWish ? "wishlisted" : ""}"
                   style="left:${d.x}%; top:${d.y}%;"
                   data-district="${d.id}">
-            ${isWish ? "⭐" : unlocked ? "📍" : "🔒"} ${d.nameZh}
+            ${isWish ? "⭐" : unlocked ? (mapMode === "night" ? "🏮" : "📍") : "🔒"} ${d.nameZh}
             <small>${d.nameEn}</small>
           </button>
         `;
@@ -619,24 +670,26 @@
       btn.addEventListener("click", () => {
         const id = btn.dataset.district;
         selectedDistrictId = selectedDistrictId === id ? null : id;
-        const dist = CANTONESE_DATA.districts.find(x => x.id === id);
+        const dist = districts.find(x => x.id === id);
         if (dist) CantoAudio.speak(dist.nameZh, 0.9);
         renderHongKongMap();
         renderLocations();
       });
     });
 
-    const activeDist = CANTONESE_DATA.districts.find(d => d.id === selectedDistrictId);
+    const activeDist = districts.find(d => d.id === selectedDistrictId);
     if (activeDist) {
       const unlocked = isDistrictUnlocked(activeDist);
       const isWish = (state.wishlistDistricts || []).includes(activeDist.id);
-      const needMore = Math.max(0, activeDist.requiredChats - doneCount);
+      const needMore = mapMode === "night"
+        ? Math.max(0, 9 - dayDone)
+        : Math.max(0, (activeDist.requiredChats || 0) - dayDone);
 
       cultureBar.innerHTML = `
         <div class="travel-guide-top">
           <div>
-            <strong>🏮 ${activeDist.nameZh} (${formatJyutping(activeDist.nameJp)}) · ${activeDist.nameEn}</strong>
-            <span style="color:var(--ink-muted); font-size:0.82rem;"> · ${activeDist.region} (Tier ${activeDist.tier})</span>
+            <strong>${mapMode === "night" ? "🌙" : "🏮"} ${activeDist.nameZh} (${formatJyutping(activeDist.nameJp)}) · ${activeDist.nameEn}</strong>
+            <span style="color:var(--ink-muted); font-size:0.82rem;"> · ${activeDist.region}</span>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button id="btn-hear-district" class="mini-audio-btn">🔊 Hear Name</button>
@@ -654,7 +707,7 @@
         ${
           unlocked
             ? ""
-            : `<div style="margin-top:8px; font-size:0.82rem; color:#7c4d00;">🔒 <strong>RPG Lock:</strong> Complete ${needMore} more place${needMore === 1 ? "" : "s"} to unlock ${activeDist.nameEn}'s Cantonese conversation! (You can still explore &amp; bookmark it anytime.)</div>`
+            : `<div style="margin-top:8px; font-size:0.82rem; color:#7c4d00;">🔒 <strong>RPG Lock:</strong> Complete ${needMore} more Daytime spot${needMore === 1 ? "" : "s"} to unlock ${activeDist.nameEn}'s Cantonese conversation! (You can still explore &amp; bookmark it anytime.)</div>`
         }
       `;
 
@@ -673,34 +726,55 @@
         renderHongKongMap();
       });
     } else {
+      const allDists = [...CANTONESE_DATA.districts, ...((typeof HK_EXPANSION !== "undefined" && HK_EXPANSION.nightDistricts) || [])];
       const wishNames = (state.wishlistDistricts || [])
-        .map(id => CANTONESE_DATA.districts.find(d => d.id === id))
+        .map(id => allDists.find(d => d.id === id))
         .filter(Boolean)
         .map(d => `${d.nameZh} (${d.nameEn})`)
         .join(" · ");
 
-      cultureBar.innerHTML = `
-        <strong>🗺️ Explore Hong Kong's 9 Iconic Districts:</strong> Click any pin on the map to hear its Cantonese name, see MTR/Ferry routes, must-try food, and plan where you'd tour in real life!
-        ${wishNames ? `<div style="margin-top:6px;"><strong>⭐ Your HK Trip Wishlist:</strong> ${wishNames}</div>` : ""}
-      `;
+      cultureBar.innerHTML = mapMode === "night"
+        ? `<strong>🌙 Hong Kong Night Mode (香港夜景):</strong> Tour Temple Street Night Market, fiery Dai Pai Dong street woks, midnight dessert shops, and Red Taxis! Click any glowing pin above to explore.`
+        : `<strong>🗺️ Explore Hong Kong's 9 Iconic Districts:</strong> Finish Ch. 1 at any spot to unlock its <strong>✨ Chapter 2</strong> episode, and complete 9 Daytime spots to unlock <strong>🌙 Night Mode HK</strong>!`;
+      if (wishNames) {
+        cultureBar.innerHTML += `<div style="margin-top:6px;"><strong>⭐ Your HK Trip Wishlist:</strong> ${wishNames}</div>`;
+      }
     }
   }
 
   function renderLocations() {
     const grid = document.getElementById("locations-grid");
+    const locationsPool = getActiveLocations();
+    const districtsPool = getActiveDistricts();
     const filtered = selectedDistrictId
-      ? CANTONESE_DATA.locations.filter(l => l.districtId === selectedDistrictId)
-      : CANTONESE_DATA.locations;
-    const doneCount = (state.completedLocations || []).length;
+      ? locationsPool.filter(l => l.districtId === selectedDistrictId)
+      : locationsPool;
+    const dayDone = getDayCompletedCount();
 
     grid.innerHTML = filtered
       .map(loc => {
         const unlocked = isLocationUnlocked(loc);
         const completed = (state.completedLocations || []).includes(loc.id);
+        const ch2Data = !loc.isNight && typeof HK_EXPANSION !== "undefined" && HK_EXPANSION.chapter2Scenes[loc.id];
+        const ch2Completed = (state.completedChapters || []).includes(`${loc.id}:2`);
         const h = state.hearts[loc.id] || 1;
         const heartsStr = "❤️".repeat(Math.min(h, 5)) + "🤍".repeat(Math.max(0, 5 - h));
-        const dist = CANTONESE_DATA.districts.find(d => d.id === loc.districtId);
-        const req = dist ? dist.requiredChats : 0;
+        const dist = districtsPool.find(d => d.id === loc.districtId);
+        const req = loc.isNight ? 9 : (dist ? dist.requiredChats : 0);
+
+        let actionHtml = "";
+        if (!unlocked) {
+          actionHtml = `<button class="action-btn secondary" disabled>🔒 Finish ${Math.max(0, req - dayDone)} more Daytime spot${req - dayDone === 1 ? "" : "s"}</button>`;
+        } else if (ch2Data && completed) {
+          actionHtml = `
+            <div class="chapter-btn-row">
+              <button class="action-btn secondary" data-open-loc="${loc.id}" data-ch="1">Ch. 1</button>
+              <button class="action-btn primary ch2-btn" data-open-loc="${loc.id}" data-ch="2">${ch2Completed ? "✅ Ch. 2" : "✨ Ch. 2 →"}</button>
+            </div>
+          `;
+        } else {
+          actionHtml = `<button class="action-btn primary" data-open-loc="${loc.id}" data-ch="1">${completed ? "Chat Again →" : "Enter &amp; Chat →"}</button>`;
+        }
 
         return `
           <div class="location-card ${unlocked ? "" : "locked-card"}">
@@ -713,18 +787,15 @@
                 <div class="loc-emoji">${unlocked ? loc.emoji : "🔒"}</div>
               </div>
               <p class="loc-desc" style="margin-top: 10px;">${loc.desc}</p>
+              ${ch2Data && completed ? `<p class="loc-sub" style="margin-top:6px; color:#b45309; font-weight:600;">✨ Unlocked: ${ch2Data.title}</p>` : ""}
             </div>
             <div>
               <div class="loc-tags" style="margin-bottom: 12px;">
                 ${loc.tags.map(t => `<span class="loc-tag">${t}</span>`).join("")}
               </div>
-              <div style="display:flex; justify-content:space-between; align-items:center;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
                 <span title="Friendship with ${loc.npcName}">${heartsStr}</span>
-                ${
-                  unlocked
-                    ? `<button class="action-btn primary" data-open-loc="${loc.id}">${completed ? "Chat Again →" : "Enter &amp; Chat →"}</button>`
-                    : `<button class="action-btn secondary" disabled>🔒 Finish ${Math.max(0, req - doneCount)} more spot${req - doneCount === 1 ? "" : "s"}</button>`
-                }
+                ${actionHtml}
               </div>
             </div>
           </div>
@@ -733,19 +804,39 @@
       .join("");
 
     grid.querySelectorAll("[data-open-loc]").forEach(btn => {
-      btn.addEventListener("click", () => startLocationScene(btn.dataset.openLoc));
+      btn.addEventListener("click", () => {
+        const ch = parseInt(btn.dataset.ch || "1", 10);
+        startLocationScene(btn.dataset.openLoc, ch);
+      });
     });
   }
 
   // --- CONVERSATION ENGINE ---
-  function startLocationScene(locId) {
-    activeLocation = CANTONESE_DATA.locations.find(l => l.id === locId) || CANTONESE_DATA.locations[0];
-    currentNodeId = activeLocation.scene[0].id;
+  function getActiveSceneArray() {
+    if (!activeLocation) return [];
+    if (activeChapter === 2 && typeof HK_EXPANSION !== "undefined" && HK_EXPANSION.chapter2Scenes[activeLocation.id]) {
+      return HK_EXPANSION.chapter2Scenes[activeLocation.id].scene;
+    }
+    return activeLocation.scene;
+  }
+
+  function startLocationScene(locId, chapter = 1) {
+    const allLocs = [
+      ...CANTONESE_DATA.locations,
+      ...((typeof HK_EXPANSION !== "undefined" && HK_EXPANSION.nightLocations) || [])
+    ];
+    activeLocation = allLocs.find(l => l.id === locId) || CANTONESE_DATA.locations[0];
+    activeChapter = chapter;
+    const sceneArr = getActiveSceneArray();
+    currentNodeId = sceneArr[0].id;
     selectedReply = null;
 
+    const ch2Info = activeChapter === 2 && typeof HK_EXPANSION !== "undefined" && HK_EXPANSION.chapter2Scenes[activeLocation.id];
     document.getElementById("npc-avatar").textContent = activeLocation.emoji;
     document.getElementById("npc-name").textContent = activeLocation.npcName;
-    document.getElementById("scene-subtitle").textContent = `${activeLocation.name} · ${activeLocation.enName}`;
+    document.getElementById("scene-subtitle").textContent = ch2Info
+      ? `${activeLocation.name} · ${ch2Info.title}`
+      : `${activeLocation.name} · ${activeLocation.enName}`;
     updateHeartsDisplay();
 
     document.getElementById("chat-log").innerHTML = "";
@@ -761,7 +852,7 @@
   }
 
   function playSceneNode(nodeId) {
-    const node = activeLocation.scene.find(n => n.id === nodeId);
+    const node = getActiveSceneArray().find(n => n.id === nodeId);
     if (!node) return;
     currentNodeId = nodeId;
     selectedReply = null;
@@ -932,15 +1023,20 @@
     if (reply.next === "END") {
       state.hearts[activeLocation.id] = Math.min(5, (state.hearts[activeLocation.id] || 1) + 1);
       state.quests.chatsDone += 1;
-      const prevDone = (state.completedLocations || []).length;
-      if (!state.completedLocations.includes(activeLocation.id)) {
+      const prevDayDone = getDayCompletedCount();
+      if (activeChapter === 2) {
+        const key = `${activeLocation.id}:2`;
+        if (!state.completedChapters.includes(key)) state.completedChapters.push(key);
+      } else if (!state.completedLocations.includes(activeLocation.id)) {
         state.completedLocations.push(activeLocation.id);
       }
-      const newDone = state.completedLocations.length;
-      if (prevDone < 3 && newDone >= 3) {
+      const newDayDone = getDayCompletedCount();
+      if (prevDayDone < 3 && newDayDone >= 3) {
         showToast("🎉 Tier 2 Unlocked! Cross Victoria Harbour to Central, Causeway Bay & The Peak!");
-      } else if (prevDone < 6 && newDone >= 6) {
+      } else if (prevDayDone < 6 && newDayDone >= 6) {
         showToast("🎉 Tier 3 Unlocked! Explore Lantau Island, Stanley & Sai Kung!");
+      } else if (prevDayDone < 9 && newDayDone >= 9) {
+        showToast("🌙 Hong Kong Night Mode Unlocked! Explore Temple Street, Dai Pai Dong & Red Taxis!");
       }
       saveState();
       updateHeartsDisplay();
@@ -960,7 +1056,7 @@
       addXP(30);
       document.getElementById("btn-scene-map").addEventListener("click", () => switchView("map"));
       document.getElementById("btn-scene-particles").addEventListener("click", () => switchView("particles"));
-      document.getElementById("btn-scene-replay").addEventListener("click", () => startLocationScene(activeLocation.id));
+      document.getElementById("btn-scene-replay").addEventListener("click", () => startLocationScene(activeLocation.id, activeChapter));
     } else {
       if (bonusMsg) showToast(bonusMsg);
       setTimeout(() => playSceneNode(reply.next), 450);
@@ -1125,6 +1221,20 @@
     renderLocations();
   });
 
+  document.getElementById("btn-map-day").addEventListener("click", () => {
+    mapMode = "day";
+    selectedDistrictId = null;
+    renderHongKongMap();
+    renderLocations();
+  });
+
+  document.getElementById("btn-map-night").addEventListener("click", () => {
+    mapMode = "night";
+    selectedDistrictId = null;
+    renderHongKongMap();
+    renderLocations();
+  });
+
   document.getElementById("btn-start-adaptive").addEventListener("click", () => {
     switchView("tones");
     MiniGames.startAdaptiveDrill();
@@ -1132,7 +1242,7 @@
 
   document.getElementById("btn-back-map").addEventListener("click", () => switchView("map"));
   document.getElementById("btn-restart-scene").addEventListener("click", () => {
-    if (activeLocation) startLocationScene(activeLocation.id);
+    if (activeLocation) startLocationScene(activeLocation.id, activeChapter);
   });
 
   document.getElementById("btn-listen-normal").addEventListener("click", () => {

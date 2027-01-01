@@ -1803,3 +1803,57 @@ body.hide-english .en-text {
   font-weight: 600;
   color: var(--jade-dark);
 }
+
+/* Hong Kong Night Mode (香港夜景) & Chapter 2 Styling */
+.day-night-toggle {
+  display: inline-flex;
+  gap: 5px;
+  background: var(--surface-warm);
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+}
+
+.hk-map-canvas.night-mode {
+  background: #0d1b2a;
+  box-shadow: inset 0 0 40px rgba(255, 190, 60, 0.16);
+}
+
+.hk-map-canvas.night-mode .hk-map-svg {
+  filter: invert(0.86) hue-rotate(195deg) saturate(1.4) brightness(0.78) contrast(1.15);
+}
+
+.hk-map-canvas.night-mode .district-pin {
+  background: #162338;
+  color: #fff6e0;
+  border-color: #f59e0b;
+  box-shadow: 0 0 14px rgba(245, 158, 11, 0.42);
+}
+
+.hk-map-canvas.night-mode .district-pin.selected {
+  background: #d97706;
+  color: #fff;
+  border-color: #fde68a;
+}
+
+.hk-map-canvas.night-mode .district-pin.locked {
+  background: #1c2430;
+  color: #94a3b8;
+  border-color: #475569;
+  box-shadow: none;
+}
+
+.chapter-btn-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ch2-btn {
+  background: linear-gradient(135deg, #d97706, #b45309) !important;
+  color: #fff !important;
+}
+
+.ch2-btn:hover {
+  filter: brightness(1.06);
+}
